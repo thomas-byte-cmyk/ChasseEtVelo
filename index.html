@@ -30,7 +30,8 @@ h2{font-size:clamp(30px,8vw,44px);text-shadow:0 3px 0 var(--rouge)}
 .carte{background:var(--neige);color:#16223a;border-radius:22px;padding:18px;max-width:440px;width:100%}
 .carte p{margin:6px 0}
 .gros{font-family:'Lilita One',sans-serif;font-size:56px;line-height:1;color:var(--rouge)}
-.voeux{background:var(--rouge);color:#fff;border-radius:18px;padding:14px 16px;max-width:440px;width:100%;font-weight:800;font-size:17px}
+.taq{font-size:14px;color:#566582;font-style:italic;border-top:1px solid #d5deee;padding-top:8px}
+.voeux{white-space:pre-line;background:var(--rouge);color:#fff;border-radius:18px;padding:14px 16px;max-width:440px;width:100%;font-weight:700;font-size:15px;line-height:1.4}
 .btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .btn{appearance:none;border:0;border-radius:999px;min-height:48px;padding:10px 22px;font:800 17px Nunito,sans-serif;cursor:pointer;background:var(--or);color:#16223a;box-shadow:0 4px 0 #b9852a}
 .btn.alt{background:var(--neige);box-shadow:0 4px 0 #9fb3d6}
@@ -66,6 +67,7 @@ h2{font-size:clamp(30px,8vw,44px);text-shadow:0 3px 0 var(--rouge)}
     <div class="gros" id="finScore">0</div>
     <p id="finRecord"></p>
     <p id="finTexte"></p>
+    <p id="taquinerie" class="taq"></p>
   </div>
   <div class="voeux" id="voeux"></div>
   <div class="btns">
@@ -80,39 +82,91 @@ h2{font-size:clamp(30px,8vw,44px);text-shadow:0 3px 0 var(--rouge)}
 // TEXTES PROVISOIRES : tout ce bloc est fait pour être remplacé.
 // Changer les prénoms, les blagues et les vœux ici, rien d'autre à toucher.
 // =====================================================================
+// Prénoms : à remplacer par les vrais (ils sont repris partout dans les textes).
+const PAPA = "Papa";                        // PRÉNOM À CONFIRMER
+const ELLE = "[Prénom de sa femme]";        // PRÉNOM À REMPLACER
+const DE_LA_PART = "[Prénoms de Thomas et des autres]"; // À REMPLACER
+
 const T = {
-  titre: "Chasse ou vélo ?",
+  titre: "Chasse ou vélo ?",   // autres idées : « Pédale ou Plomb », « La Battue de Noël », « Fluo ou Faisan ? »
   sousTitre: "Le grand jeu de Noël de la famille",
-  nomChasseur: "Papa",               // PRÉNOM À REMPLACER
-  nomCycliste: "Sa championne",      // PRÉNOM À REMPLACER
-  regleChasseur: "Vise les sangliers à bonnet. Surtout, ne touche pas les cyclistes !",
-  regleCycliste: "Touche l'écran pour sauter les boules de neige d'en bas. Celles d'en haut : reste au sol !",
-  introChasseur: "Ouverture de la chasse… aux boules de neige !",
-  introCycliste: "En selle ! Ça canarde dans les sapins…",
+  nomChasseur: PAPA,
+  nomCycliste: ELLE,
+  regleChasseur: "Remplir le tableau de chasse sans abîmer un seul cycliste. Facile… en théorie.",
+  regleCycliste: "Boucler la sortie du dimanche sans finir dans le tableau de chasse.",
+  introChasseur: "Touche les sangliers à bonnet. Épargne les cyclistes !",
+  introCycliste: "Touche l'écran pour sauter. Les boules du haut : reste au sol !",
+  // quand le chasseur touche une cycliste
   cyclisteTouchee: [
-    "Oups ! C'était une cycliste !",
-    "Le maillot rose, ce n'est PAS du gibier !",
-    "Mets tes lunettes, Papa !",
-    "Elle va s'en souvenir au réveillon…",
-    "Ça ne ressemble pas du tout à un sanglier !"
+    "« Un sanglier ! … Ah non, c'est un cuissard. »",
+    "« Fluo = pas gibier. Fluo = pas gibier. Fluo = pas gibier. »",
+    "« Qui a encore pris mes lunettes ? »",
+    "« Je ne suis PAS un chevreuil, j'ai un casque ! »",
+    "« Mon gilet fluo coûte plus cher que ton fusil. »"
   ],
-  sanglierTouche: ["En plein dans le bonnet !", "Joli tir !", "Le sanglier repart en râlant", "Pif, paf, pouf !"],
-  cadeauAttrape: ["Un cadeau du Père Noël !", "Bonus cadeau !"],
+  // quand le chasseur touche un sanglier
+  sanglierTouche: [
+    "En plein dans le bonnet !",
+    "« Le chien a vu quelque chose. Le chien voit toujours quelque chose. »",
+    "Le sanglier repart en râlant."
+  ],
+  // quand le chasseur rate tout
+  chasseurRate: [
+    "« Je l'ai raté exprès. C'était un faisan protégé. »",
+    "« Bredouille, mais avec dignité. »"
+  ],
+  // quand la cycliste prend une boule de neige
   veloTouchee: [
-    "Aïe ! Pile dans le casque !",
-    "Mais qui a donné un fusil à ce chasseur ?",
-    "De la neige plein le maillot !",
-    "Il l'a fait exprès, c'est sûr.",
-    "Même pas mal ! (un peu quand même)"
+    "« Je ne suis PAS un chevreuil, j'ai un casque ! »",
+    "« Mon gilet fluo coûte plus cher que ton fusil. »",
+    "Aïe ! Pile dans le casque !"
+  ],
+  // la cycliste parle de temps en temps pendant la course
+  veloPendant: [
+    "« 45 km/h en descente : attrape-moi si tu peux. »",
+    "« Côte à 12 %, je souffre, mais toi tu vises mal. »",
+    "« Si ce n'est pas sur Strava, ça ne compte pas. »"
+  ],
+  // blagues des papillotes : s'affichent quand on attrape un cadeau
+  papillotes: [
+    "« Que dit un cycliste à un chasseur ? Rien, il est déjà loin. »",
+    "« Pourquoi le faisan aime Noël ? Parce que tout le monde est occupé avec la dinde. »",
+    "« Quel est le gibier préféré des cyclistes ? Le Strava-gibier. »"
+  ],
+  // taquineries entre les deux, affichées sur l'écran de fin
+  taquineries: [
+    "Lui : « Le vélo, c'est juste une chasse où on oublie le fusil. » Elle : « Et la chasse, c'est juste une balade où on oublie de pédaler. »",
+    "Elle : « Tu te lèves à 5 h pour attendre un sanglier qui ne vient pas. » Lui : « Et toi pour monter un col qui ne bouge pas. »",
+    "Lui : « Moi au moins, je ramène le dîner. » Elle : « Moi au moins, je ramène des kilomètres. »",
+    "Elle : « Ton chien court plus que toi. » Lui : « Ton vélo a coûté plus cher que ma voiture. »"
   ],
   fins: {
-    chasseurGagne:  { titre: "Chasse réussie !",       texte: "Les sangliers ont eu leur compte et les cyclistes rentrent presque au sec. Permis renouvelé !" },
-    chasseurBredouille: { titre: "Bredouille !",       texte: "Aucune cycliste touchée, bravo… mais aucun sanglier non plus. Les sangliers fêtent Noël tranquilles." },
-    chasseurPerdu:  { titre: "Permis retiré !",        texte: "Trois cyclistes enneigées, c'est trois de trop. Direction le stage de rattrapage." },
-    cyclisteGagne:  { titre: "Victoire d'étape !",     texte: "Toujours en selle ! Le chasseur peut ranger son fusil à boules de neige." },
-    cyclistePerdue: { titre: "Abandon sur neige",      texte: "Trois boules de neige, c'est la fin de l'étape. Revanche au dessert ?" }
+    chasseurGagne: { titre: "Chasse réussie !", textes: [
+      "Zéro cycliste touchée ! Tu as le droit de rentrer à la maison ce soir.",
+      "Tableau de chasse bien rempli, 0 maillot jaune. Bravo."
+    ] },
+    chasseurBredouille: { titre: "Bredouille !", textes: [
+      "Aucune cycliste touchée… mais aucun sanglier non plus. Bredouille, mais avec dignité."
+    ] },
+    chasseurPerdu: { titre: "Permis suspendu !", textes: [
+      "Tu as visé une cycliste. Sanction : sortie de 80 km dimanche à 6 h, en cuissard.",
+      "Permis de chasse suspendu jusqu'au réveillon.",
+      "Le casque a tenu. L'ambiance au dîner, un peu moins."
+    ] },
+    cyclisteGagne: { titre: "Arrivée en vainqueur !", textes: [
+      "Arrivée sans une égratignure ! Le chasseur cherche encore ses lunettes.",
+      "Nouveau record sur le segment « Sous-bois dangereux » !"
+    ] },
+    cyclistePerdue: { titre: "Abandon !", textes: [
+      "Touchée ! Heureusement, c'était de la neige.",
+      "Abandon. La voiture-balai est le 4x4 de la battue.",
+      "Ton record est perdu. Ton honneur aussi."
+    ] }
   },
-  voeux: "Joyeux Noël à vous deux ! Plein de bonnes sorties, en forêt comme sur la route. Avec tout notre amour."  // VŒUX À REMPLACER
+  voeux: `Joyeux Noël ${PAPA} et ${ELLE} !
+Cette année encore, aucune cycliste n'a été blessée (dans ce jeu). Que 2027 vous apporte de beaux tableaux de chasse, de belles sorties à vélo, et surtout plein de moments ensemble… de préférence pas dans le même bois le même dimanche.
+Avec tout notre amour, ${DE_LA_PART}`
+  // PS possible : [ANECDOTE DE L'ANNÉE À RAPPELER]
 };
 const DUREE = 45; // secondes par partie
 
@@ -125,7 +179,7 @@ let flocons = [];
 let etat = 'menu', mode = null;
 let score = 0, vies = 3, temps = DUREE, ecoule = 0, intro = 0;
 let ents = [], tirs = [], parts = [], flots = [];
-let secousse = 0, spawnT = 0, visee = -0.2, finDelai = -1;
+let rates = 0, parle = 8, secousse = 0, spawnT = 0, visee = -0.2, finDelai = -1;
 let velo = { y: 0, vy: 0, sauts: 0, inv: 0 }, defil = 0, dist = 0, bonus = 0;
 let records = {};
 try { records = JSON.parse(localStorage.getItem('chasseVelo.records') || '{}') || {}; } catch (e) { records = {}; }
@@ -344,7 +398,7 @@ function eclats(x, y, n, col) {
 }
 function flot(x, y, txt, col) { flots.push({ x, y, txt, col: col || '#ffc43d', t: 0 }); }
 let bulleT = 0;
-function bulle(txt) { const b = $('bulle'); b.textContent = txt; b.classList.remove('off'); bulleT = 1.9; }
+function bulle(txt) { const b = $('bulle'); b.textContent = txt; b.classList.remove('off'); bulleT = Math.max(1.9, txt.length / 22); }
 
 // ---------- Mode chasseur ----------
 const posChasseur = () => ({ x: 64 * sc, y: H - 8 * sc, k: sc * .95 });
@@ -383,7 +437,7 @@ function tirChasse(x, y) {
       if (Math.random() < .3) bulle(hasard(T.sanglierTouche));
     } else if (e.type === 'cadeau') {
       e.fini = true; score += 30; flot(x, y - 20 * sc, '+30'); son('cadeau');
-      eclats(x, y, 18, '#ffc43d'); eclats(x, y, 10, '#d7263d'); bulle(hasard(T.cadeauAttrape));
+      eclats(x, y, 18, '#ffc43d'); eclats(x, y, 10, '#d7263d'); bulle(hasard(T.papillotes));
     } else {
       e.etat = 'touche'; vies--; secousse = .4; son('aie');
       eclats(x, y, 14, '#fff'); flot(x, y - 30 * sc, 'NON !', '#ff5a6e');
@@ -392,6 +446,8 @@ function tirChasse(x, y) {
     }
     return;
   }
+  rates++;
+  if (rates % 4 === 0 && bulleT <= 0) bulle(hasard(T.chasseurRate));
 }
 
 function majChasse(dt, p) {
@@ -480,11 +536,12 @@ function majVelo(dt, p) {
       e.x -= vit * dt;
       if (!e.fini && Math.abs(e.x - bx) < 40 * k && e.y > bas - 120 * k && e.y < bas + 10 * k) {
         e.fini = true; bonus += 15; flot(e.x, e.y - 20 * sc, '+15'); son('cadeau'); eclats(e.x, e.y, 14, '#ffc43d');
-        if (Math.random() < .4) bulle(hasard(T.cadeauAttrape));
+        if (Math.random() < .4) bulle(hasard(T.papillotes));
       }
     }
   }
   ents = ents.filter(e => !e.fini && e.x > -60 * sc);
+  parle -= dt; if (parle <= 0) { parle = 10; if (bulleT <= 0) bulle(hasard(T.veloPendant)); }
   score = Math.floor(dist / (40 * sc)) + bonus;
 }
 
@@ -534,8 +591,8 @@ function dessineVelo() {
 // ---------- Déroulé d'une partie ----------
 function demarrer(m) {
   mode = m; etat = 'jeu';
-  score = 0; vies = 3; temps = DUREE; ecoule = 0; intro = 1.6; finDelai = -1;
-  ents = []; tirs = []; parts = []; flots = []; spawnT = .3; visee = -.2;
+  score = 0; vies = 3; temps = DUREE; ecoule = 0; intro = 2.2; finDelai = -1;
+  ents = []; tirs = []; parts = []; flots = []; spawnT = .3; rates = 0; parle = 8; visee = -.2;
   velo = { y: 0, vy: 0, sauts: 0, inv: 0 }; dist = 0; bonus = 0; defil = 0;
   $('menu').classList.add('cache'); $('fin').classList.add('cache'); $('hud').classList.remove('cache');
   son('ok');
@@ -550,7 +607,8 @@ function terminer() {
   $('finTitre').textContent = f.titre;
   $('finScore').textContent = score + ' pts';
   $('finRecord').textContent = nouveau ? 'Nouveau record !' : 'Record : ' + ancien + ' pts';
-  $('finTexte').textContent = f.texte;
+  $('finTexte').textContent = hasard(f.textes);
+  $('taquinerie').textContent = hasard(T.taquineries);
   $('voeux').textContent = T.voeux;
   $('fin').classList.remove('cache');
   son(gagne ? 'fin' : 'aie');
