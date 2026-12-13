@@ -95,7 +95,7 @@ const T = {
   regleChasseur: "Remplir le tableau de chasse sans abîmer un seul cycliste. Facile… en théorie.",
   regleCycliste: "Boucler la sortie du dimanche sans finir dans le tableau de chasse.",
   introChasseur: "Touche les sangliers à bonnet. Épargne les cyclistes !",
-  introCycliste: "Touche l'écran pour sauter. Les boules du haut : reste au sol !",
+  introCycliste: "Tiens le plus longtemps possible ! Touche l'écran pour sauter.",
   // quand le chasseur touche une cycliste
   cyclisteTouchee: [
     "« Un sanglier ! … Ah non, c'est un cuissard. »",
@@ -153,8 +153,8 @@ const T = {
       "Permis de chasse suspendu jusqu'au réveillon.",
       "Le casque a tenu. L'ambiance au dîner, un peu moins."
     ] },
-    cyclisteGagne: { titre: "Arrivée en vainqueur !", textes: [
-      "Arrivée sans une égratignure ! Le chasseur cherche encore ses lunettes.",
+    cyclisteGagne: { titre: "Quelle endurance !", textes: [
+      "Plus d'une minute en selle ! Le chasseur cherche encore ses lunettes.",
       "Nouveau record sur le segment « Sous-bois dangereux » !"
     ] },
     cyclistePerdue: { titre: "Abandon !", textes: [
@@ -168,7 +168,7 @@ Cette année encore, aucune cycliste n'a été blessée (dans ce jeu). Que 2027 
 Avec tout notre amour, ${DE_LA_PART}`
   // PS possible : [ANECDOTE DE L'ANNÉE À RAPPELER]
 };
-const DUREE = 45; // secondes par partie
+const DUREE = 45; // secondes par partie (mode chasseur ; le mode vélo est sans fin, avec un chrono qui monte)
 
 // ---------- Mise en place ----------
 const $ = id => document.getElementById(id);
@@ -572,7 +572,7 @@ function spawnVelo(p) {
     ents.push({ type: 'cadeau', x: W + 30 * sc, y: sol() - (60 + Math.random() * 120) * sc, t: 0 });
   } else {
     const haut = ecoule > 6 && Math.random() < .38;
-    ents.push({ type: 'boule', haut, y: haut ? sol() - 178 * sc : sol() - 14 * sc, x: W + 14 * sc, alerte: .85 - .3 * p, v: (180 + 120 * p) * sc, t: 0 });
+    ents.push({ type: 'boule', haut, y: haut ? sol() - 178 * sc : sol() - 14 * sc, x: W + 14 * sc, alerte: Math.max(.4, .85 - .3 * p), v: (180 + 120 * p) * sc, t: 0 });
   }
 }
 
@@ -585,7 +585,7 @@ function majVelo(dt, p) {
   velo.inv -= dt;
   if (intro <= 0) {
     spawnT -= dt;
-    if (spawnT <= 0) { spawnT = (1.45 - .7 * p) * (.75 + Math.random() * .5); spawnVelo(p); }
+    if (spawnT <= 0) { spawnT = Math.max(.45, 1.45 - .7 * p) * (.75 + Math.random() * .5); spawnVelo(p); }
   }
   const bx = xVelo(), bas = sol() + velo.y, k = sc;
   for (const e of ents) {
@@ -664,7 +664,7 @@ function dessineVelo() {
 // ---------- Déroulé d'une partie ----------
 function demarrer(m) {
   mode = m; etat = 'jeu';
-  score = 0; vies = 3; temps = DUREE; ecoule = 0; intro = 2.2; finDelai = -1;
+  score = 0; vies = 3; temps = m === 'cycliste' ? 0 : DUREE; ecoule = 0; intro = 2.2; finDelai = -1;
   ents = []; tirs = []; parts = []; flots = []; spawnT = .3; rates = 0; parle = 8; visee = -.2;
   velo = { y: 0, vy: 0, sauts: 0, inv: 0 }; dist = 0; bonus = 0; defil = 0;
   $('menu').classList.add('cache'); $('fin').classList.add('cache'); $('hud').classList.remove('cache');
@@ -673,13 +673,14 @@ function demarrer(m) {
 
 function terminer() {
   etat = 'fin'; $('hud').classList.add('cache');
-  const gagne = vies > 0;
+  const gagne = mode === 'cycliste' ? temps >= 60 : vies > 0;
+  const chrono = Math.floor(temps / 60) + ':' + String(Math.floor(temps) % 60).padStart(2, '0');
   const f = mode === 'chasseur' ? (gagne ? (score >= 50 ? T.fins.chasseurGagne : T.fins.chasseurBredouille) : T.fins.chasseurPerdu) : (gagne ? T.fins.cyclisteGagne : T.fins.cyclistePerdue);
   const ancien = records[mode] || 0, nouveau = score > ancien;
   if (nouveau) { records[mode] = score; try { localStorage.setItem('chasseVelo.records', JSON.stringify(records)); } catch (e) { } }
   $('finTitre').textContent = f.titre;
   $('finScore').textContent = score + ' pts';
-  $('finRecord').textContent = nouveau ? 'Nouveau record !' : 'Record : ' + ancien + ' pts';
+  $('finRecord').textContent = (mode === 'cycliste' ? 'Tenu ' + chrono + ' en selle. ' : '') + (nouveau ? 'Nouveau record !' : 'Record : ' + ancien + ' pts');
   $('finTexte').textContent = hasard(f.textes);
   $('taquinerie').textContent = hasard(T.taquineries);
   $('voeux').textContent = T.voeux;
@@ -703,10 +704,10 @@ function boucle(ts) {
   if (etat === 'jeu' || etat === 'fin') {
     if (etat === 'jeu') {
       ecoule += dt;
-      if (intro > 0) intro -= dt; else if (finDelai < 0) { temps -= dt; if (temps <= 0) { temps = 0; terminer(); } }
+      if (intro > 0) intro -= dt; else if (finDelai < 0) { if (mode === 'cycliste') temps += dt; else { temps -= dt; if (temps <= 0) { temps = 0; terminer(); } } }
       if (finDelai > 0) { finDelai -= dt; if (finDelai <= 0) terminer(); }
     }
-    const p = Math.min(1, (DUREE - temps) / DUREE);
+    const p = mode === 'cycliste' ? Math.min(1.6, temps / 75) : Math.min(1, (DUREE - temps) / DUREE);
     if (mode === 'chasseur') { if (etat === 'jeu') majChasse(dt, p); dessineChasse(); }
     else { if (etat === 'jeu') majVelo(dt, p); dessineVelo(); }
   } else {
@@ -737,7 +738,7 @@ function boucle(ts) {
   c.restore();
   if (etat === 'jeu') {
     $('coeurs').textContent = '♥'.repeat(Math.max(0, vies)) + '♡'.repeat(3 - Math.max(0, vies));
-    const s = Math.ceil(temps); $('chrono').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    const s = mode === 'cycliste' ? Math.floor(temps) : Math.ceil(temps); $('chrono').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     $('score').textContent = score + ' pts';
   }
   if (bulleT > 0) { bulleT -= dt; if (bulleT <= 0) $('bulle').classList.add('off'); }
