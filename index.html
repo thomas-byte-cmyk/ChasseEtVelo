@@ -95,7 +95,7 @@ const T = {
   regleChasseur: "Remplir le tableau de chasse sans abîmer un seul cycliste. Facile… en théorie.",
   regleCycliste: "Boucler la sortie du dimanche sans finir dans le tableau de chasse.",
   introChasseur: "Touche les sangliers à bonnet. Épargne les cyclistes !",
-  introCycliste: "Tiens le plus longtemps possible ! Touche l'écran pour sauter.",
+  introCycliste: "Glisse à gauche ou à droite pour changer de voie, vers le haut pour sauter !",
   // quand le chasseur touche une cycliste
   cyclisteTouchee: [
     "« Un sanglier ! … Ah non, c'est un cuissard. »",
@@ -153,8 +153,8 @@ const T = {
       "Permis de chasse suspendu jusqu'au réveillon.",
       "Le casque a tenu. L'ambiance au dîner, un peu moins."
     ] },
-    cyclisteGagne: { titre: "Quelle endurance !", textes: [
-      "Plus d'une minute en selle ! Le chasseur cherche encore ses lunettes.",
+    cyclisteGagne: { titre: "Arrivée en vainqueur !", textes: [
+      "Arrivée sur la ligne ! Le chasseur cherche encore ses lunettes.",
       "Nouveau record sur le segment « Sous-bois dangereux » !"
     ] },
     cyclistePerdue: { titre: "Abandon !", textes: [
@@ -168,7 +168,7 @@ Cette année encore, aucune cycliste n'a été blessée (dans ce jeu). Que 2027 
 Avec tout notre amour, ${DE_LA_PART}`
   // PS possible : [ANECDOTE DE L'ANNÉE À RAPPELER]
 };
-const DUREE = 45; // secondes par partie (mode chasseur ; le mode vélo est sans fin, avec un chrono qui monte)
+const DUREE = 45; // secondes par partie
 
 // ---------- Mise en place ----------
 const $ = id => document.getElementById(id);
@@ -197,6 +197,7 @@ function taille() {
   }));
   arbres = Array.from({ length: 7 }, (_, i) => ({ h: 200, c: arbreSprite(200, 17 + i * 53, i >= 4) }));
   fond = decorChasse();
+  fondVelo = decorVelo();
 }
 
 // ---------- Sons (petits bips synthétiques) ----------
@@ -207,6 +208,7 @@ const SONS = {
   aie: [[240, .14, 'sawtooth'], [150, .25, 'sawtooth']],
   dring: [[1900, .05], [0, .05], [1900, .06]],
   saut: [[420, .05, 'triangle'], [620, .07, 'triangle']],
+  voie: [[700, .04, 'triangle']],
   cadeau: [[880, .06], [1175, .06], [1568, .12]],
   fin: [[523, .12], [659, .12], [784, .12], [1047, .3]]
 };
@@ -558,129 +560,257 @@ function dessineChasse() {
   chasseur(c, h.x, h.y, h.k, ecoule, { vise: visee });
 }
 
-// ---------- Mode cycliste ----------
-const sol = () => H * .74;
-const xVelo = () => Math.max(70 * sc, W * .24);
+// ---------- Mode cycliste : course vue de derrière, 3 voies ----------
+const CAM = 2.5;
+let U = 100, hY = 300, G = 400, fondVelo = null, glisse = null, hintT = 0;
+let isa = { voie: 0, x: 0, y: 0, vy: 0, inv: 0 };
+function geomVelo() { U = Math.min(W * .25, H * .15); hY = H * .40; G = H * .86 - hY; }
+function proj(x, y, z) { const k = CAM / (z + CAM); return { x: W / 2 + x * U * k, y: hY + (G - y * U) * k, k, s: U * k }; }
 
+function decorVelo() {
+  geomVelo();
+  const o = document.createElement('canvas');
+  o.width = Math.round(W * dpr); o.height = Math.round(H * dpr);
+  const g = o.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ciel(g);
+  const f = x => hY - 60 * sc + Math.sin(x / 120) * 18 * sc + Math.sin(x / 47) * 6 * sc;
+  vignes(g, 0, W, hY, f);
+  eglise(g, W * .2, f(W * .2) + 12 * sc, sc * .75);
+  let s = 11; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  g.globalAlpha = .5;
+  for (let x = -10; x < W + 20; x += 12 * sc + r() * 14 * sc) arbre(g, 4 + Math.floor(r() * 3), x, hY + 2, (40 + r() * 25) * sc);
+  g.globalAlpha = 1;
+  g.fillStyle = '#eef0f2'; g.fillRect(0, hY, W, H - hY);
+  return o;
+}
+
+function isaDos(g, x, y, k, t, o = {}) {
+  // Isa vue de dos : casque gris et jaune fluo, cheveux courts bruns, maillot bleu à manches blanches
+  g.save(); g.translate(x, y); g.scale(k, k); g.rotate(o.penche || 0);
+  const l = Math.sin(t * 11) * 8;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.fillStyle = '#1d1d26'; g.beginPath(); g.ellipse(0, -22, 5, 22, 0, 0, 7); g.fill();
+  g.fillStyle = '#555c68'; g.beginPath(); g.ellipse(0, -22, 2, 17, 0, 0, 7); g.fill();
+  for (const c2 of [-1, 1]) {
+    const fy = -26 + (c2 < 0 ? l : -l), hx = c2 * 7, hy = -58, kx = c2 * 12, ky = (hy + fy) / 2 - 3;
+    g.strokeStyle = '#1b2a66'; g.lineWidth = 10; g.beginPath(); g.moveTo(hx, hy); g.lineTo(kx, ky); g.stroke();
+    g.strokeStyle = '#e8c3a3'; g.lineWidth = 7; g.beginPath(); g.moveTo(kx, ky); g.lineTo(c2 * 6, fy); g.stroke();
+    g.fillStyle = '#1d1d26'; g.beginPath(); g.ellipse(c2 * 6, fy + 2, 4, 3, 0, 0, 7); g.fill();
+  }
+  g.fillStyle = '#111'; g.fillRect(-7, -56, 14, 7);
+  g.fillStyle = '#1b2a66'; g.beginPath(); g.ellipse(0, -60, 13, 7, 0, 0, 7); g.fill();
+  g.strokeStyle = '#1d1d26'; g.lineWidth = 3; g.beginPath(); g.moveTo(-25, -70); g.lineTo(25, -70); g.stroke();
+  g.fillStyle = '#1f3c8c'; g.beginPath(); g.moveTo(-13, -62); g.lineTo(13, -62); g.lineTo(17, -88); g.quadraticCurveTo(0, -94, -17, -88); g.closePath(); g.fill();
+  g.fillStyle = '#f4f6fb'; g.beginPath(); g.moveTo(-16.5, -85); g.lineTo(16.5, -85); g.lineTo(17, -88); g.quadraticCurveTo(0, -94, -17, -88); g.closePath(); g.fill();
+  g.fillStyle = '#ffd23d'; g.fillRect(-15, -79, 30, 3);
+  g.strokeStyle = '#f4f6fb'; g.lineWidth = 7;
+  for (const c2 of [-1, 1]) { g.beginPath(); g.moveTo(c2 * 15, -86); g.lineTo(c2 * 23, -71); g.stroke(); }
+  g.fillStyle = '#1d1d26'; g.beginPath(); g.arc(-23, -70, 4, 0, 7); g.arc(23, -70, 4, 0, 7); g.fill();
+  g.fillStyle = '#e9ecf2'; g.fillRect(-5, -96, 10, 7);
+  g.fillStyle = '#5a3a26'; g.beginPath(); g.ellipse(0, -99, 10, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#2a2f38'; g.beginPath(); g.ellipse(0, -103, 13, 10, 0, Math.PI, 0); g.fill();
+  g.strokeStyle = '#c8f03c'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(-6, -111); g.lineTo(-7, -103); g.moveTo(6, -111); g.lineTo(7, -103); g.stroke();
+  if (o.neige) {
+    g.fillStyle = '#fff';
+    for (const [px, py, r] of [[0, -104, 9], [-8, -82, 8], [9, -74, 7]]) { g.beginPath(); g.arc(px, py, r, 0, 7); g.fill(); }
+  }
+  g.restore();
+}
+
+function bonhomme(g, x, y, s, t) {
+  g.save(); g.translate(x, y); g.scale(s / 100, s / 100);
+  g.fillStyle = '#fbfcfe'; g.strokeStyle = '#b7c2d3'; g.lineWidth = 2;
+  for (const [cy, r] of [[-30, 30], [-80, 23], [-116, 16]]) { g.beginPath(); g.arc(0, cy, r, 0, 7); g.fill(); g.stroke(); }
+  g.fillStyle = '#d7263d'; g.fillRect(-18, -100, 36, 7); g.fillRect(6, -100, 7, 22);
+  g.fillStyle = '#222'; g.fillRect(-14, -134, 28, 4); g.fillRect(-10, -152, 20, 18);
+  g.beginPath(); g.arc(-6, -119, 2.5, 0, 7); g.arc(6, -119, 2.5, 0, 7); g.fill();
+  g.fillStyle = '#f07a1a'; g.beginPath(); g.moveTo(0, -114); g.lineTo(14, -111); g.lineTo(0, -109); g.fill();
+  g.restore();
+}
+
+function changerVoie(d) {
+  const v = Math.max(-1, Math.min(1, isa.voie + d));
+  if (v !== isa.voie) { isa.voie = v; son('voie'); }
+}
 function sauter() {
-  if (velo.sauts < 2) { velo.vy = -620 * sc * (velo.sauts ? .85 : 1); velo.sauts++; son('saut'); }
+  if (isa.y <= 0.001) { isa.vy = 5.6; son('saut'); }
 }
 
 function spawnVelo(p) {
-  const r = Math.random();
-  if (r < .22) {
-    ents.push({ type: 'cadeau', x: W + 30 * sc, y: sol() - (60 + Math.random() * 120) * sc, t: 0 });
-  } else {
-    const haut = ecoule > 6 && Math.random() < .38;
-    ents.push({ type: 'boule', haut, y: haut ? sol() - 178 * sc : sol() - 14 * sc, x: W + 14 * sc, alerte: Math.max(.4, .85 - .3 * p), v: (180 + 120 * p) * sc, t: 0 });
+  const r = Math.random(), voie = [-1, 0, 1][Math.floor(Math.random() * 3)];
+  let type = r < .2 ? 'boule' : r < .37 ? 'bonhomme' : r < .51 ? 'sanglier' : r < .63 ? 'tronc' : r < .8 ? 'tir' : 'cadeau';
+  if (type === 'tronc' && ecoule < 6) type = 'boule';
+  if (type === 'tir') {
+    const cote = voie === 0 ? (Math.random() < .5 ? -1 : 1) : voie;
+    ents.push({ type, x: voie, cote, alerte: Math.max(.65, 1.05 - .35 * p), t: 0 });
+    return;
   }
+  const h = { boule: .62, bonhomme: 9, sanglier: .55, tronc: .35, cadeau: 0 }[type];
+  ents.push({ type, x: type === 'tronc' ? 0 : voie, z: 48, h, t: 0, flip: Math.random() < .5 });
+}
+
+function toucheVelo() {
+  vies--; isa.inv = 1.2; secousse = .35; son('aie');
+  const p = proj(isa.x, isa.y + .8, 0);
+  eclats(p.x, p.y, 16, '#fff'); bulle(hasard(T.veloTouchee));
+  if (vies <= 0) finDelai = 1.1;
 }
 
 function majVelo(dt, p) {
-  const vit = (230 + 170 * p) * sc;
-  defil += vit * dt;
-  if (intro <= 0 && etat === 'jeu') dist += vit * dt;
-  velo.vy += 1500 * sc * dt; velo.y += velo.vy * dt;
-  if (velo.y >= 0) { velo.y = 0; velo.vy = 0; velo.sauts = 0; }
-  velo.inv -= dt;
+  const v = 13 + 9 * p;
+  dist += v * dt * (intro > 0 ? .5 : 1);
+  isa.x += (isa.voie - isa.x) * Math.min(1, dt * 12);
+  isa.vy -= 16 * dt; isa.y += isa.vy * dt;
+  if (isa.y <= 0) { isa.y = 0; isa.vy = 0; }
+  isa.inv -= dt; hintT += dt;
   if (intro <= 0) {
     spawnT -= dt;
-    if (spawnT <= 0) { spawnT = Math.max(.45, 1.45 - .7 * p) * (.75 + Math.random() * .5); spawnVelo(p); }
+    if (spawnT <= 0) { spawnT = Math.max(.55, 1.05 - .4 * p) * (.8 + Math.random() * .4); spawnVelo(p); }
   }
-  const bx = xVelo(), bas = sol() + velo.y, k = sc;
-  for (const e of ents) {
-    e.t += dt;
-    if (e.type === 'boule') {
-      if (e.alerte > 0) { e.alerte -= dt; continue; }
-      e.x -= (vit + e.v) * dt;
-      if (velo.inv <= 0 && !e.fini) {
-        const cx = Math.max(bx - 50 * k, Math.min(e.x, bx + 46 * k)), cy = Math.max(bas - 112 * k, Math.min(e.y, bas));
-        if (Math.hypot(e.x - cx, e.y - cy) < 11 * sc) {
-          e.fini = true; vies--; velo.inv = 1.3; secousse = .35; son('aie');
-          eclats(e.x, e.y, 16, '#fff'); bulle(hasard(T.veloTouchee));
-          if (vies <= 0) finDelai = 1.1;
-        }
+  for (const o of ents) {
+    o.t += dt;
+    if (o.type === 'tir') {
+      o.alerte -= dt;
+      if (o.alerte <= 0 && !o.fini) {
+        o.fini = true;
+        const q = proj(o.x, .3, 0); eclats(q.x, q.y, 14, '#fff');
+        if (isa.inv <= 0 && Math.abs(isa.x - o.x) < .55) toucheVelo();
       }
-    } else {
-      e.x -= vit * dt;
-      if (!e.fini && Math.abs(e.x - bx) < 40 * k && e.y > bas - 120 * k && e.y < bas + 10 * k) {
-        e.fini = true; bonus += 15; flot(e.x, e.y - 20 * sc, '+15'); son('cadeau'); eclats(e.x, e.y, 14, '#ffc43d');
-        if (Math.random() < .4) bulle(hasard(T.papillotes));
+      continue;
+    }
+    const z0 = o.z; o.z -= v * dt;
+    if (!o.fini && z0 > 0 && o.z <= 0 && (o.type === 'tronc' || Math.abs(isa.x - o.x) < .55)) {
+      o.fini = true;
+      if (o.type === 'cadeau') {
+        o.casse = true; bonus += 15; son('cadeau');
+        const q = proj(o.x, .6, 0); flot(q.x, q.y, '+15'); eclats(q.x, q.y, 14, '#ffc43d');
+        if (bulleT <= 0) bulle(hasard(T.papillotes));
+      } else if (isa.y < o.h && isa.inv <= 0) {
+        if (o.type === 'boule') o.casse = true;
+        toucheVelo();
       }
     }
   }
-  ents = ents.filter(e => !e.fini && e.x > -60 * sc);
-  parle -= dt; if (parle <= 0) { parle = 10; if (bulleT <= 0) bulle(hasard(T.veloPendant)); }
-  score = Math.floor(dist / (40 * sc)) + bonus;
+  ents = ents.filter(o => o.type === 'tir' ? !o.fini : (o.z > -2 && !o.casse));
+  if (etat === 'jeu' && intro <= 0) { parle -= dt; if (parle <= 0) { parle = 11; if (bulleT <= 0) bulle(hasard(T.veloPendant)); } }
+  score = Math.floor(dist) + bonus;
 }
 
 function dessineVelo() {
-  ciel(c);
-  const S = sol();
-  const df = defil * .06;
-  vignes(c, 0, W, H * .6, x => H * .44 + Math.sin((x + df) / 130) * 24 * sc + Math.sin((x + df) / 53) * 8 * sc);
-  c.fillStyle = '#eef0f2'; c.fillRect(0, H * .6, W, H);
-  const pas = 64 * sc, dec = (defil * .45) % pas, i0 = Math.floor(defil * .45 / pas);
-  for (let i = -1; i < W / pas + 2; i++) {
-    const n = i0 + i, h = (120 + ((n * 7919) % 60)) * sc;
-    arbre(c, ((n % 4) + 4) % 4, i * pas - dec + ((n * 31) % 20) * sc, H * .63, h);
-  }
-  c.fillStyle = '#6b6f78'; c.fillRect(0, S - 6 * sc, W, 46 * sc);
-  c.fillStyle = '#f4f8ff';
-  const pd = 60 * sc, dd = defil % pd;
-  for (let x = -dd; x < W; x += pd) c.fillRect(x, S + 16 * sc, 30 * sc, 4 * sc);
-  c.fillStyle = '#eef4ff'; c.fillRect(0, S + 40 * sc, W, H);
-  // le chasseur caché dans son buisson
-  const alerte = ents.some(e => e.type === 'boule' && e.alerte > 0);
-  const hx = W - 34 * sc;
-  c.save(); c.beginPath(); c.rect(0, 0, W, S + 24 * sc); c.clip();
-  chasseur(c, hx, S + (alerte ? 4 : 60) * sc, sc * .85, ecoule, { flip: true, vise: -.1 });
-  c.restore();
-  c.fillStyle = '#5a4234';
-  for (const [dx, r] of [[-30, 26], [0, 32], [28, 26]]) { c.beginPath(); c.arc(hx + dx * sc, S + 34 * sc, r * sc, Math.PI, 0); c.fill(); }
-  c.strokeStyle = '#3d2c22'; c.lineWidth = 2;
-  for (let i = 0; i < 9; i++) { const bx2 = hx + (i - 4) * 9 * sc; c.beginPath(); c.moveTo(bx2, S + 30 * sc); c.lineTo(bx2 + (i % 2 ? 8 : -8) * sc, S + 2 * sc); c.stroke(); }
-  c.fillStyle = '#f4f6f9';
-  for (const [dx, dy] of [[-30, 10], [0, 4], [28, 10]]) { c.beginPath(); c.ellipse(hx + dx * sc, S + dy * sc, 14 * sc, 4 * sc, 0, 0, 7); c.fill(); }
-  for (const e of ents) {
-    if (e.type === 'cadeau') { cadeau(c, e.x, e.y + Math.sin(e.t * 5) * 4 * sc, sc, e.t); continue; }
-    if (e.alerte > 0) {
-      const pul = 1 + Math.sin(e.t * 20) * .15, mx = W - 92 * sc, r = 16 * sc * pul;
-      c.strokeStyle = '#ff3b4e'; c.lineWidth = 3;
-      c.beginPath(); c.arc(mx, e.y, r, 0, 7); c.moveTo(mx - r - 6, e.y); c.lineTo(mx + r + 6, e.y); c.moveTo(mx, e.y - r - 6); c.lineTo(mx, e.y + r + 6); c.stroke();
-      c.fillStyle = '#ff3b4e'; c.font = `400 ${22 * sc}px 'Lilita One',sans-serif`; c.textAlign = 'center';
-      c.fillText(e.haut ? 'en haut !' : 'saute !', mx - 10 * sc, e.y - r - 10 * sc);
-    } else {
-      c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(e.x, e.y - 3 * sc, 30 * sc, 6 * sc);
-      c.fillStyle = '#fff'; c.strokeStyle = '#9fb3d6'; c.lineWidth = 2;
-      c.beginPath(); c.arc(e.x, e.y, 11 * sc, 0, 7); c.fill(); c.stroke();
+  c.drawImage(fondVelo, 0, 0, W, H);
+  // route
+  const seg = 1.6, base = dist % (2 * seg);
+  for (let i = 34; i >= -1; i--) {
+    const zf = i * seg - base + seg, zn = Math.max(-1.9, zf - seg);
+    if (zf < -1.9) continue;
+    const a = proj(-1.65, 0, zf), b = proj(1.65, 0, zf), d = proj(1.65, 0, zn), e = proj(-1.65, 0, zn);
+    const pair = ((i % 2) + 2) % 2 === 0;
+    const ea = proj(-2.1, 0, zf), eb = proj(2.1, 0, zf), ed = proj(2.1, 0, zn), ee = proj(-2.1, 0, zn);
+    c.fillStyle = pair ? '#dfe3e9' : '#e9ecf0';
+    c.beginPath(); c.moveTo(ea.x, ea.y); c.lineTo(eb.x, eb.y); c.lineTo(ed.x, ed.y); c.lineTo(ee.x, ee.y); c.fill();
+    c.fillStyle = pair ? '#6e727b' : '#676b74';
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.fill();
+    if (pair) {
+      c.fillStyle = '#f4f6f9';
+      for (const lx of [-.5, .5]) {
+        const p1 = proj(lx - .03, 0, zf), p2 = proj(lx + .03, 0, zf), p3 = proj(lx + .03, 0, zn), p4 = proj(lx - .03, 0, zn);
+        c.beginPath(); c.moveTo(p1.x, p1.y); c.lineTo(p2.x, p2.y); c.lineTo(p3.x, p3.y); c.lineTo(p4.x, p4.y); c.fill();
+      }
     }
   }
-  const bx = xVelo();
-  c.fillStyle = 'rgba(40,50,70,.3)'; c.beginPath(); c.ellipse(bx, S + 2, 46 * sc * Math.max(.4, 1 + velo.y / (300 * sc)), 6 * sc, 0, 0, 7); c.fill();
-  if (!(velo.inv > 0 && Math.floor(velo.inv * 12) % 2)) cycliste(c, bx, S + velo.y, sc, ecoule * (1 + ecoule / 60), { neige: velo.inv > 0 });
+  // scène triée du plus loin au plus proche
+  const scene = [];
+  const ta = 2.4, it0 = Math.floor(dist / ta);
+  for (let i = 0; i < 22; i++) {
+    const z = i * ta - (dist % ta);
+    if (z < -1.6) continue;
+    const id = it0 + i;
+    for (const side of [-1, 1]) {
+      const hsh = ((id * 37 + (side > 0 ? 17 : 0)) % 10 + 10) % 10;
+      scene.push({ z, f: () => { const q = proj(side * (2.5 + hsh * .17), 0, z); arbre(c, (id + (side > 0 ? 1 : 0)) % 4, q.x, q.y, (3.2 + hsh * .15) * q.s); } });
+    }
+  }
+  for (const o of ents) {
+    if (o.type === 'tir') {
+      scene.push({ z: 2.2, f: () => {
+        const q = proj(o.cote * 2.2, 0, 2.2);
+        chasseur(c, q.x, q.y, 1.5 * q.s / 112, ecoule, { flip: o.cote > 0, vise: -.25 });
+        c.fillStyle = '#5a4234';
+        for (const dx of [-.3, 0, .3]) { c.beginPath(); c.arc(q.x + dx * q.s, q.y, .32 * q.s, Math.PI, 0); c.fill(); }
+      } });
+      scene.push({ z: -0.5, f: () => {
+        const q = proj(o.x, 0, 0), pul = 1 + Math.sin(o.t * 20) * .12;
+        c.strokeStyle = '#ff3b4e'; c.lineWidth = 3;
+        c.beginPath(); c.ellipse(q.x, q.y, .42 * q.s * pul, .14 * q.s * pul, 0, 0, 7); c.stroke();
+        c.beginPath(); c.moveTo(q.x - .55 * q.s, q.y); c.lineTo(q.x + .55 * q.s, q.y); c.stroke();
+        if (o.alerte < .35) {
+          const u = 1 - o.alerte / .35, a0 = proj(o.cote * 2.1, 1.3, 2.2), a1 = proj(o.x, .6, 0);
+          c.fillStyle = '#fff'; c.strokeStyle = '#9fb3d6'; c.lineWidth = 2;
+          c.beginPath(); c.arc(a0.x + (a1.x - a0.x) * u, a0.y + (a1.y - a0.y) * u - Math.sin(u * Math.PI) * 40 * sc, (.1 + .08 * u) * U, 0, 7); c.fill(); c.stroke();
+        }
+      } });
+      continue;
+    }
+    scene.push({ z: o.z, f: () => {
+      const q = proj(o.x, 0, o.z), s = q.s;
+      if (o.z > 46) c.globalAlpha = Math.max(0, (48 - o.z) / 2);
+      c.fillStyle = 'rgba(60,60,80,.18)'; c.beginPath(); c.ellipse(q.x, q.y, .45 * s, .08 * s, 0, 0, 7); c.fill();
+      if (o.type === 'boule') {
+        c.fillStyle = '#fbfcfe'; c.strokeStyle = '#a9b6c9'; c.lineWidth = 2;
+        c.beginPath(); c.arc(q.x, q.y - .31 * s, .31 * s, 0, 7); c.fill(); c.stroke();
+        c.beginPath(); c.arc(q.x, q.y - .31 * s, .2 * s, o.t * 8, o.t * 8 + 1.5); c.stroke();
+      } else if (o.type === 'bonhomme') bonhomme(c, q.x, q.y, s, o.t);
+      else if (o.type === 'sanglier') sanglier(c, q.x, q.y, .62 * s / 55, o.t, { flip: o.flip });
+      else if (o.type === 'cadeau') cadeau(c, q.x, q.y - .6 * s + Math.sin(o.t * 5) * .05 * s, .5 * s / 30, o.t);
+      else if (o.type === 'tronc') {
+        const l = proj(-1.75, 0, o.z), r2 = proj(1.75, 0, o.z), h = .35 * s;
+        c.fillStyle = '#6b4a33'; c.fillRect(l.x, l.y - h, r2.x - l.x, h);
+        c.fillStyle = '#4b3424'; c.fillRect(l.x, l.y - h * .45, r2.x - l.x, h * .12);
+        c.fillStyle = '#f4f6f9'; c.fillRect(l.x, l.y - h - .05 * s, r2.x - l.x, .08 * s);
+        c.fillStyle = '#c9a27a';
+        for (const ex of [l.x, r2.x]) { c.beginPath(); c.ellipse(ex, l.y - h / 2, h * .22, h / 2, 0, 0, 7); c.fill(); }
+      }
+      c.globalAlpha = 1;
+    } });
+  }
+  scene.push({ z: 0, f: () => {
+    const ombre = proj(isa.x, 0, 0);
+    c.fillStyle = 'rgba(40,50,70,.3)'; c.beginPath(); c.ellipse(ombre.x, ombre.y, .32 * U / (1 + isa.y * .5), .07 * U, 0, 0, 7); c.fill();
+    if (isa.inv > 0 && Math.floor(isa.inv * 12) % 2) return;
+    const q = proj(isa.x, isa.y, 0);
+    isaDos(c, q.x, q.y, U / 78, ecoule, { penche: (isa.voie - isa.x) * .35, neige: isa.inv > 0 });
+  } });
+  scene.sort((a, b) => b.z - a.z);
+  for (const e of scene) e.f();
+  // aide aux commandes au début
+  if (etat === 'jeu' && hintT < 6) {
+    c.globalAlpha = Math.min(1, (6 - hintT) / 1.5) * .9;
+    c.fillStyle = '#16223a'; c.font = `400 ${20 * sc}px 'Lilita One',sans-serif`; c.textAlign = 'center';
+    c.fillText('‹ voie', W * .14, H * .95); c.fillText('saut', W * .5, H * .95); c.fillText('voie ›', W * .86, H * .95);
+    c.globalAlpha = 1;
+  }
 }
 
 // ---------- Déroulé d'une partie ----------
 function demarrer(m) {
   mode = m; etat = 'jeu';
-  score = 0; vies = 3; temps = m === 'cycliste' ? 0 : DUREE; ecoule = 0; intro = 2.2; finDelai = -1;
+  score = 0; vies = 3; temps = DUREE; ecoule = 0; intro = 2.2; hintT = 0; finDelai = -1;
   ents = []; tirs = []; parts = []; flots = []; spawnT = .3; rates = 0; parle = 8; visee = -.2;
-  velo = { y: 0, vy: 0, sauts: 0, inv: 0 }; dist = 0; bonus = 0; defil = 0;
+  isa = { voie: 0, x: 0, y: 0, vy: 0, inv: 0 }; dist = 0; bonus = 0; defil = 0;
   $('menu').classList.add('cache'); $('fin').classList.add('cache'); $('hud').classList.remove('cache');
   son('ok');
 }
 
 function terminer() {
   etat = 'fin'; $('hud').classList.add('cache');
-  const gagne = mode === 'cycliste' ? temps >= 60 : vies > 0;
-  const chrono = Math.floor(temps / 60) + ':' + String(Math.floor(temps) % 60).padStart(2, '0');
+  const gagne = vies > 0;
   const f = mode === 'chasseur' ? (gagne ? (score >= 50 ? T.fins.chasseurGagne : T.fins.chasseurBredouille) : T.fins.chasseurPerdu) : (gagne ? T.fins.cyclisteGagne : T.fins.cyclistePerdue);
   const ancien = records[mode] || 0, nouveau = score > ancien;
   if (nouveau) { records[mode] = score; try { localStorage.setItem('chasseVelo.records', JSON.stringify(records)); } catch (e) { } }
   $('finTitre').textContent = f.titre;
   $('finScore').textContent = score + ' pts';
-  $('finRecord').textContent = (mode === 'cycliste' ? 'Tenu ' + chrono + ' en selle. ' : '') + (nouveau ? 'Nouveau record !' : 'Record : ' + ancien + ' pts');
+  $('finRecord').textContent = (nouveau ? 'Nouveau record !' : 'Record : ' + ancien + ' pts');
   $('finTexte').textContent = hasard(f.textes);
   $('taquinerie').textContent = hasard(T.taquineries);
   $('voeux').textContent = T.voeux;
@@ -704,10 +834,10 @@ function boucle(ts) {
   if (etat === 'jeu' || etat === 'fin') {
     if (etat === 'jeu') {
       ecoule += dt;
-      if (intro > 0) intro -= dt; else if (finDelai < 0) { if (mode === 'cycliste') temps += dt; else { temps -= dt; if (temps <= 0) { temps = 0; terminer(); } } }
+      if (intro > 0) intro -= dt; else if (finDelai < 0) { temps -= dt; if (temps <= 0) { temps = 0; terminer(); } }
       if (finDelai > 0) { finDelai -= dt; if (finDelai <= 0) terminer(); }
     }
-    const p = mode === 'cycliste' ? Math.min(1.6, temps / 75) : Math.min(1, (DUREE - temps) / DUREE);
+    const p = Math.min(1, (DUREE - temps) / DUREE);
     if (mode === 'chasseur') { if (etat === 'jeu') majChasse(dt, p); dessineChasse(); }
     else { if (etat === 'jeu') majVelo(dt, p); dessineVelo(); }
   } else {
@@ -738,7 +868,7 @@ function boucle(ts) {
   c.restore();
   if (etat === 'jeu') {
     $('coeurs').textContent = '♥'.repeat(Math.max(0, vies)) + '♡'.repeat(3 - Math.max(0, vies));
-    const s = mode === 'cycliste' ? Math.floor(temps) : Math.ceil(temps); $('chrono').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    const s = Math.ceil(temps); $('chrono').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
     $('score').textContent = score + ' pts';
   }
   if (bulleT > 0) { bulleT -= dt; if (bulleT <= 0) $('bulle').classList.add('off'); }
@@ -750,10 +880,22 @@ cv.addEventListener('pointerdown', e => {
   if (etat !== 'jeu' || finDelai > 0) return;
   e.preventDefault();
   if (mode === 'chasseur') { if (intro <= 0) tirChasse(e.clientX, e.clientY); }
+  else glisse = { x: e.clientX, y: e.clientY };
+});
+cv.addEventListener('pointerup', e => {
+  if (etat !== 'jeu' || mode !== 'cycliste' || !glisse || finDelai > 0) return;
+  const dx = e.clientX - glisse.x, dy = e.clientY - glisse.y; glisse = null;
+  if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) changerVoie(dx > 0 ? 1 : -1);
+  else if (dy < -30) sauter();
+  else if (e.clientX < W / 3) changerVoie(-1);
+  else if (e.clientX > W * 2 / 3) changerVoie(1);
   else sauter();
 });
 addEventListener('keydown', e => {
-  if (etat === 'jeu' && mode === 'cycliste' && (e.code === 'Space' || e.code === 'ArrowUp')) { e.preventDefault(); sauter(); }
+  if (etat !== 'jeu' || mode !== 'cycliste') return;
+  if (e.code === 'ArrowLeft') changerVoie(-1);
+  else if (e.code === 'ArrowRight') changerVoie(1);
+  else if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); sauter(); }
 });
 $('choixChasseur').addEventListener('click', () => demarrer('chasseur'));
 $('choixCycliste').addEventListener('click', () => demarrer('cycliste'));

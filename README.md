@@ -1,6 +1,6 @@
 # Chasse ou vélo ?
 
-Petit jeu de Noël pour téléphone : on choisit le chasseur (lancer des boules de neige sur les sangliers sans toucher les cyclistes) ou la cycliste (sauter pour éviter les boules de neige).
+Petit jeu de Noël pour téléphone : on choisit le chasseur (lancer des boules de neige sur les sangliers sans toucher les cyclistes) ou la cycliste (course vue de derrière sur 3 voies : changer de voie et sauter pour éviter les pièges).
 
 ## Jouer
 
