@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Chasse ou vélo ?</title>
+<meta name="claude:search" content="Petit jeu de Noël pour téléphone en style cartoon, dans une forêt enneigée la nuit. On choisit son personnage : le chasseur tire des boules de neige sur des sangliers à bonnet de Noël sans toucher les cyclistes, ou la cycliste saute pour éviter les boules de neige. Parties de 45 secondes, contrôles au toucher, jeu d'arcade familial.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--nuit:#12233f;--neige:#f4f8ff;--rouge:#d7263d;--or:#ffc43d;--sapin:#1f6b4a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--nuit);color:var(--neige);font:16px/1.45 Nunito,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas#jeu{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.ecran{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));text-align:center;background:rgba(8,18,38,.55);overflow-y:auto}
+.cache{display:none!important}
+h1,h2{font-family:'Lilita One',system-ui,sans-serif;font-weight:400;margin:0;line-height:1.05;color:#fff}
+h1{font-size:clamp(38px,11vw,56px);text-shadow:0 4px 0 var(--rouge),0 8px 18px rgba(0,0,0,.4)}
+h2{font-size:clamp(30px,8vw,44px);text-shadow:0 3px 0 var(--rouge)}
+.sous{margin:0;font-weight:800;color:var(--or);font-size:17px}
+.persos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%;max-width:520px}
+.perso{appearance:none;border:0;border-radius:22px;padding:12px 10px 14px;background:var(--neige);color:#16223a;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:0 6px 0 #9fb3d6;transition:transform .1s}
+.perso:active{transform:translateY(4px);box-shadow:0 2px 0 #9fb3d6}
+.perso:focus-visible,.btn:focus-visible{outline:3px solid var(--or);outline-offset:3px}
+.perso canvas{width:118px;height:118px;border-radius:50%;background:#2c4a7a}
+.perso b{font-family:'Lilita One',sans-serif;font-weight:400;font-size:24px;line-height:1.1;color:var(--rouge)}
+.perso span{font-size:14px;line-height:1.3}
+.perso small{font-size:13px;color:#566582}
+.pied{font-size:13px;opacity:.75;margin:0}
+.carte{background:var(--neige);color:#16223a;border-radius:22px;padding:18px;max-width:440px;width:100%}
+.carte p{margin:6px 0}
+.gros{font-family:'Lilita One',sans-serif;font-size:56px;line-height:1;color:var(--rouge)}
+.voeux{background:var(--rouge);color:#fff;border-radius:18px;padding:14px 16px;max-width:440px;width:100%;font-weight:800;font-size:17px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.btn{appearance:none;border:0;border-radius:999px;min-height:48px;padding:10px 22px;font:800 17px Nunito,sans-serif;cursor:pointer;background:var(--or);color:#16223a;box-shadow:0 4px 0 #b9852a}
+.btn.alt{background:var(--neige);box-shadow:0 4px 0 #9fb3d6}
+.btn:active{transform:translateY(3px);box-shadow:none}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;font:400 22px 'Lilita One',sans-serif;pointer-events:none;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+#hud .coeurs{color:#ff5a6e;letter-spacing:2px}
+#son{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:0;background:rgba(244,248,255,.18);color:#fff;font:800 13px Nunito,sans-serif;cursor:pointer}
+#bulle{position:fixed;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);max-width:min(92vw,460px);background:#fff;color:#16223a;font-weight:800;font-size:18px;line-height:1.25;padding:10px 16px;border-radius:18px;box-shadow:0 5px 0 var(--rouge);text-align:center;pointer-events:none;transition:opacity .25s}
+#bulle.off{opacity:0}
+@media (prefers-reduced-motion:reduce){.perso,.btn{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="jeu"></canvas>
+
+<div id="hud" class="cache"><span class="coeurs" id="coeurs"></span><span id="chrono">0:45</span><span id="score">0</span></div>
+<div id="bulle" class="off"></div>
+<button id="son" aria-label="Couper ou remettre le son">SON</button>
+
+<section id="menu" class="ecran">
+  <h1 id="titre">Chasse ou vélo ?</h1>
+  <p class="sous" id="sousTitre"></p>
+  <div class="persos">
+    <button class="perso" id="choixChasseur"><canvas id="pc" width="236" height="236"></canvas><b id="nomC"></b><span id="regleC"></span><small id="recordC"></small></button>
+    <button class="perso" id="choixCycliste"><canvas id="pv" width="236" height="236"></canvas><b id="nomV"></b><span id="regleV"></span><small id="recordV"></small></button>
+  </div>
+  <p class="pied">Version de test : prénoms et textes provisoires</p>
+</section>
+
+<section id="fin" class="ecran cache">
+  <h2 id="finTitre"></h2>
+  <div class="carte">
+    <div class="gros" id="finScore">0</div>
+    <p id="finRecord"></p>
+    <p id="finTexte"></p>
+  </div>
+  <div class="voeux" id="voeux"></div>
+  <div class="btns">
+    <button class="btn" id="rejouer">Rejouer</button>
+    <button class="btn alt" id="changer">Changer de personnage</button>
+  </div>
+</section>
+
+<script>
+{
+// =====================================================================
+// TEXTES PROVISOIRES : tout ce bloc est fait pour être remplacé.
+// Changer les prénoms, les blagues et les vœux ici, rien d'autre à toucher.
+// =====================================================================
+const T = {
+  titre: "Chasse ou vélo ?",
+  sousTitre: "Le grand jeu de Noël de la famille",
+  nomChasseur: "Papa",               // PRÉNOM À REMPLACER
+  nomCycliste: "Sa championne",      // PRÉNOM À REMPLACER
+  regleChasseur: "Vise les sangliers à bonnet. Surtout, ne touche pas les cyclistes !",
+  regleCycliste: "Touche l'écran pour sauter les boules de neige d'en bas. Celles d'en haut : reste au sol !",
+  introChasseur: "Ouverture de la chasse… aux boules de neige !",
+  introCycliste: "En selle ! Ça canarde dans les sapins…",
+  cyclisteTouchee: [
+    "Oups ! C'était une cycliste !",
+    "Le maillot rose, ce n'est PAS du gibier !",
+    "Mets tes lunettes, Papa !",
+    "Elle va s'en souvenir au réveillon…",
+    "Ça ne ressemble pas du tout à un sanglier !"
+  ],
+  sanglierTouche: ["En plein dans le bonnet !", "Joli tir !", "Le sanglier repart en râlant", "Pif, paf, pouf !"],
+  cadeauAttrape: ["Un cadeau du Père Noël !", "Bonus cadeau !"],
+  veloTouchee: [
+    "Aïe ! Pile dans le casque !",
+    "Mais qui a donné un fusil à ce chasseur ?",
+    "De la neige plein le maillot !",
+    "Il l'a fait exprès, c'est sûr.",
+    "Même pas mal ! (un peu quand même)"
+  ],
+  fins: {
+    chasseurGagne:  { titre: "Chasse réussie !",       texte: "Les sangliers ont eu leur compte et les cyclistes rentrent presque au sec. Permis renouvelé !" },
+    chasseurBredouille: { titre: "Bredouille !",       texte: "Aucune cycliste touchée, bravo… mais aucun sanglier non plus. Les sangliers fêtent Noël tranquilles." },
+    chasseurPerdu:  { titre: "Permis retiré !",        texte: "Trois cyclistes enneigées, c'est trois de trop. Direction le stage de rattrapage." },
+    cyclisteGagne:  { titre: "Victoire d'étape !",     texte: "Toujours en selle ! Le chasseur peut ranger son fusil à boules de neige." },
+    cyclistePerdue: { titre: "Abandon sur neige",      texte: "Trois boules de neige, c'est la fin de l'étape. Revanche au dessert ?" }
+  },
+  voeux: "Joyeux Noël à vous deux ! Plein de bonnes sorties, en forêt comme sur la route. Avec tout notre amour."  // VŒUX À REMPLACER
+};
+const DUREE = 45; // secondes par partie
+
+// ---------- Mise en place ----------
+const $ = id => document.getElementById(id);
+const cv = $('jeu'), c = cv.getContext('2d');
+let W = 0, H = 0, sc = 1, dpr = 1;
+let fond = null; // décor pré-dessiné du mode chasseur
+let flocons = [];
+let etat = 'menu', mode = null;
+let score = 0, vies = 3, temps = DUREE, ecoule = 0, intro = 0;
+let ents = [], tirs = [], parts = [], flots = [];
+let secousse = 0, spawnT = 0, visee = -0.2, finDelai = -1;
+let velo = { y: 0, vy: 0, sauts: 0, inv: 0 }, defil = 0, dist = 0, bonus = 0;
+let records = {};
+try { records = JSON.parse(localStorage.getItem('chasseVelo.records') || '{}') || {}; } catch (e) { records = {}; }
+
+const hasard = a => a[Math.floor(Math.random() * a.length)];
+
+function taille() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sc = Math.max(0.6, Math.min(W / 420, H / 760));
+  flocons = Array.from({ length: Math.round(70 * Math.min(2, W * H / 300000)) }, () => ({
+    x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.5, v: 20 + Math.random() * 40, p: Math.random() * 6
+  }));
+  fond = decorChasse();
+}
+
+// ---------- Sons (petits bips synthétiques) ----------
+let ac = null, muet = false;
+const SONS = {
+  tir: [[260, .07, 'square']],
+  ok: [[660, .07], [990, .12]],
+  aie: [[240, .14, 'sawtooth'], [150, .25, 'sawtooth']],
+  dring: [[1900, .05], [0, .05], [1900, .06]],
+  saut: [[420, .05, 'triangle'], [620, .07, 'triangle']],
+  cadeau: [[880, .06], [1175, .06], [1568, .12]],
+  fin: [[523, .12], [659, .12], [784, .12], [1047, .3]]
+};
+function son(n) {
+  if (muet) return;
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    let t = ac.currentTime;
+    for (const [f, d, ty] of SONS[n]) {
+      if (f) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = ty || 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(.1, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + .02);
+      }
+      t += d;
+    }
+  } catch (e) { }
+}
+
+// ---------- Dessins des personnages ----------
+function cycliste(g, x, y, k, t, o = {}) {
+  g.save(); g.translate(x, y); g.scale(k * (o.flip ? -1 : 1), k);
+  if (o.tremble) g.rotate(Math.sin(t * 40) * 0.08);
+  const a = t * 9;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const wx of [-32, 32]) {
+    g.lineWidth = 4; g.strokeStyle = '#1d1d26';
+    g.beginPath(); g.arc(wx, -22, 20, 0, 7); g.stroke();
+    g.lineWidth = 1.5; g.strokeStyle = '#a9b3c6';
+    for (let i = 0; i < 4; i++) {
+      const b = a + i * Math.PI / 4;
+      g.beginPath(); g.moveTo(wx + Math.cos(b) * 18, -22 + Math.sin(b) * 18); g.lineTo(wx - Math.cos(b) * 18, -22 - Math.sin(b) * 18); g.stroke();
+    }
+  }
+  const jambe = (ang, col) => {
+    const fx = -2 + Math.cos(ang) * 10, fy = -24 + Math.sin(ang) * 10, hx = -10, hy = -60;
+    const dx = fx - hx, dy = fy - hy, L = Math.hypot(dx, dy), off = Math.sqrt(Math.max(0, 23 * 23 - (L / 2) ** 2));
+    const kx = (hx + fx) / 2 + dy / L * off, ky = (hy + fy) / 2 - dx / L * off;
+    g.strokeStyle = col; g.lineWidth = 8;
+    g.beginPath(); g.moveTo(hx, hy); g.lineTo(kx, ky); g.lineTo(fx, fy); g.stroke();
+    g.strokeStyle = '#f4f8ff'; g.lineWidth = 6; g.beginPath(); g.moveTo(fx - 3, fy); g.lineTo(fx + 5, fy); g.stroke();
+  };
+  jambe(a + Math.PI, '#1b2236');
+  g.strokeStyle = '#ffc43d'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(-32, -22); g.lineTo(-2, -24); g.lineTo(-10, -54); g.closePath();
+  g.moveTo(-2, -24); g.lineTo(22, -52); g.lineTo(-10, -54); g.moveTo(22, -52); g.lineTo(32, -22);
+  g.moveTo(22, -52); g.lineTo(21, -63); g.lineTo(30, -62); g.stroke();
+  g.fillStyle = '#222'; g.fillRect(-18, -59, 15, 5);
+  g.strokeStyle = '#e5337a'; g.lineWidth = 16;
+  g.beginPath(); g.moveTo(-10, -62); g.lineTo(11, -84); g.stroke();
+  g.strokeStyle = '#fff'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(-5, -70); g.lineTo(9, -85); g.stroke();
+  g.strokeStyle = '#e5337a'; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(12, -82); g.lineTo(28, -64); g.stroke();
+  g.fillStyle = '#f2c4a0'; g.beginPath(); g.arc(29, -63, 4, 0, 7); g.fill();
+  g.strokeStyle = '#8a4b22'; g.lineWidth = 6;
+  g.beginPath(); g.moveTo(12, -97); g.quadraticCurveTo(2, -94 + Math.sin(t * 12) * 4, -1, -84); g.stroke();
+  g.fillStyle = '#f2c4a0'; g.beginPath(); g.arc(22, -96, 11, 0, 7); g.fill();
+  g.fillStyle = '#2bb3c0'; g.beginPath(); g.ellipse(20, -101, 14, 9, -.15, Math.PI, 0); g.fill();
+  g.fillStyle = '#d7263d'; g.beginPath(); g.moveTo(8, -104); g.lineTo(4, -116); g.lineTo(16, -108); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(4, -116, 4, 0, 7); g.fill();
+  g.fillStyle = '#111'; g.fillRect(24, -100, 10, 4);
+  g.strokeStyle = '#7a3b2a'; g.lineWidth = 2;
+  g.beginPath(); g.arc(28, -90, 4, .2, 2.4); g.stroke();
+  jambe(a, '#232b44');
+  if (o.neige) {
+    g.fillStyle = '#fff';
+    for (const [px, py, r] of [[18, -98, 9], [4, -78, 8], [26, -104, 6], [-6, -66, 6]]) { g.beginPath(); g.arc(px, py, r, 0, 7); g.fill(); }
+  }
+  g.restore();
+}
+
+function chasseur(g, x, y, k, t, o = {}) {
+  g.save(); g.translate(x, y); g.scale(k * (o.flip ? -1 : 1), k);
+  g.fillStyle = '#3b2a1a'; g.fillRect(-17, -11, 14, 11); g.fillRect(3, -11, 16, 11);
+  g.fillStyle = '#4f6b3a'; g.fillRect(-15, -42, 11, 33); g.fillRect(4, -42, 11, 33);
+  g.fillStyle = '#ff7a1a'; g.beginPath(); g.ellipse(0, -60, 25, 27, 0, 0, 7); g.fill();
+  g.fillStyle = '#ffe066'; g.fillRect(-23, -58, 46, 5);
+  g.fillStyle = '#b5361f'; g.fillRect(-3, -84, 6, 50);
+  g.fillStyle = '#f0bf99'; g.beginPath(); g.arc(2, -95, 15, 0, 7); g.fill();
+  g.fillStyle = '#dcdcdc'; g.beginPath(); g.ellipse(4, -87, 13, 10, 0, 0, Math.PI); g.fill();
+  g.fillStyle = '#c4c4c4'; g.beginPath(); g.ellipse(9, -90, 9, 3.5, 0, 0, 7); g.fill();
+  g.fillStyle = '#e8806a'; g.beginPath(); g.arc(13, -94, 4.5, 0, 7); g.fill();
+  g.fillStyle = '#222'; g.beginPath(); g.arc(8, -100, 2.2, 0, 7); g.fill();
+  g.fillStyle = '#ff7a1a'; g.beginPath(); g.ellipse(2, -106, 16, 9, 0, Math.PI, 0); g.fill();
+  g.fillRect(2, -108, 21, 4);
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(-11, -112, 4.5, 0, 7); g.fill();
+  g.save(); g.translate(6, -64); g.rotate(o.vise ?? -0.15);
+  g.fillStyle = '#7a4a24'; g.fillRect(-16, -5, 24, 10);
+  g.fillStyle = '#55606e'; g.fillRect(6, -3.5, 36, 6);
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(46, -.5, 5.5, 0, 7); g.fill();
+  g.restore();
+  g.fillStyle = '#f0bf99'; g.beginPath(); g.arc(14, -64, 5, 0, 7); g.fill();
+  g.restore();
+}
+
+function sanglier(g, x, y, k, t, o = {}) {
+  g.save(); g.translate(x, y); g.scale(k * (o.flip ? -1 : 1), k);
+  const p = Math.sin(t * (o.fuite ? 26 : 14)) * 5;
+  g.strokeStyle = '#3e2512'; g.lineWidth = 6; g.lineCap = 'round';
+  [-22, -8, 12, 24].forEach((lx, i) => { g.beginPath(); g.moveTo(lx, -16); g.lineTo(lx + (i % 2 ? p : -p), 0); g.stroke(); });
+  g.fillStyle = '#6b4423'; g.beginPath(); g.ellipse(0, -28, 34, 20, 0, 0, 7); g.fill();
+  g.strokeStyle = '#3e2512'; g.lineWidth = 3;
+  for (let i = -22; i <= 18; i += 7) { g.beginPath(); g.moveTo(i, -44); g.lineTo(i + 3, -52); g.stroke(); }
+  g.beginPath(); g.arc(-36, -34, 4, 0, 5); g.stroke();
+  g.fillStyle = '#6b4423'; g.beginPath(); g.ellipse(30, -30, 16, 14, 0, 0, 7); g.fill();
+  g.beginPath(); g.moveTo(22, -40); g.lineTo(25, -54); g.lineTo(32, -41); g.fill();
+  g.fillStyle = '#e9a6a0'; g.beginPath(); g.ellipse(45, -26, 6, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#5a2f2a'; g.beginPath(); g.arc(46, -28, 1.5, 0, 7); g.arc(46, -23, 1.5, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(38, -20); g.lineTo(44, -32); g.lineTo(42, -19); g.fill();
+  g.beginPath(); g.arc(34, -35, 4, 0, 7); g.fill();
+  g.fillStyle = '#111'; g.beginPath(); g.arc(35, -35, 2, 0, 7); g.fill();
+  if (!o.sansBonnet) {
+    g.fillStyle = '#d7263d'; g.beginPath(); g.moveTo(18, -42); g.lineTo(40, -44); g.lineTo(22, -66); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(29, -43, 12, 4, -.1, 0, 7); g.fill();
+    g.beginPath(); g.arc(22, -66, 4.5, 0, 7); g.fill();
+  } else {
+    g.fillStyle = '#ffc43d';
+    for (let i = 0; i < 3; i++) { const b = t * 6 + i * 2.1; g.beginPath(); g.arc(30 + Math.cos(b) * 16, -56 + Math.sin(b) * 5, 3.5, 0, 7); g.fill(); }
+  }
+  g.restore();
+}
+
+function cadeau(g, x, y, k, t) {
+  g.save(); g.translate(x, y); g.scale(k, k); g.rotate(Math.sin(t * 5) * .15);
+  g.fillStyle = '#d7263d'; g.fillRect(-15, -13, 30, 26);
+  g.fillStyle = '#ffc43d'; g.fillRect(-3, -13, 6, 26); g.fillRect(-15, -3, 30, 6);
+  g.beginPath(); g.ellipse(-6, -17, 7, 4, -.5, 0, 7); g.ellipse(6, -17, 7, 4, .5, 0, 7); g.fill();
+  g.restore();
+}
+
+function sapin(g, x, y, h) {
+  g.fillStyle = '#4a3020'; g.fillRect(x - h * .05, y - h * .15, h * .1, h * .15);
+  for (let i = 0; i < 3; i++) {
+    const b = y - h * .12 - i * h * .25, w = h * (.42 - i * .1);
+    g.fillStyle = '#1f6b4a'; g.beginPath(); g.moveTo(x - w, b); g.lineTo(x + w, b); g.lineTo(x, b - h * .4); g.fill();
+    g.fillStyle = '#eef4ff'; g.beginPath(); g.moveTo(x - w * .35, b - h * .27); g.lineTo(x + w * .35, b - h * .27); g.lineTo(x, b - h * .4); g.fill();
+  }
+}
+
+function ciel(g) {
+  const d = g.createLinearGradient(0, 0, 0, H * .6);
+  d.addColorStop(0, '#0b1730'); d.addColorStop(1, '#2c4a7a');
+  g.fillStyle = d; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(W * .82, H * .11, 26 * sc, 0, 7); g.fill();
+  g.fillStyle = '#0b1730'; g.beginPath(); g.arc(W * .82 + 11 * sc, H * .1, 22 * sc, 0, 7); g.fill();
+  let s = 7; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  g.fillStyle = '#fff';
+  for (let i = 0; i < 60; i++) { g.globalAlpha = .3 + r() * .7; g.fillRect(r() * W, r() * H * .4, 1.6, 1.6); }
+  g.globalAlpha = 1;
+}
+
+function decorChasse() {
+  const o = document.createElement('canvas');
+  o.width = Math.round(W * dpr); o.height = Math.round(H * dpr);
+  const g = o.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ciel(g);
+  g.fillStyle = '#c9d8f0';
+  g.beginPath(); g.moveTo(0, H * .44);
+  for (let x = 0; x <= W; x += 10) g.lineTo(x, H * .40 + Math.sin(x / 90) * 14 * sc);
+  g.lineTo(W, H); g.lineTo(0, H); g.fill();
+  let s = 3; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let x = -10; x < W + 30; x += 22 * sc + r() * 20 * sc) sapin(g, x, H * .45 + r() * 6, (50 + r() * 40) * sc);
+  const d = g.createLinearGradient(0, H * .45, 0, H);
+  d.addColorStop(0, '#e4edfb'); d.addColorStop(1, '#bfd0ec');
+  g.fillStyle = d; g.fillRect(0, H * .45, W, H * .55);
+  g.fillStyle = 'rgba(120,150,200,.25)';
+  for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(r() * W, H * (.55 + r() * .4), (60 + r() * 80) * sc, 8 * sc, 0, 0, 7); g.fill(); }
+  sapin(g, 18 * sc, H * .92, 150 * sc);
+  sapin(g, W - 14 * sc, H * .88, 170 * sc);
+  return o;
+}
+
+function flocon(dt) {
+  c.fillStyle = 'rgba(255,255,255,.85)';
+  for (const f of flocons) {
+    f.y += f.v * dt; f.p += dt; f.x += Math.sin(f.p) * 12 * dt;
+    if (f.y > H) { f.y = -5; f.x = Math.random() * W; }
+    c.beginPath(); c.arc(f.x, f.y, f.r, 0, 7); c.fill();
+  }
+}
+
+function eclats(x, y, n, col) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 7, v = (60 + Math.random() * 160) * sc;
+    parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60 * sc, t: 0, d: .5 + Math.random() * .4, col: col || '#fff', r: (2 + Math.random() * 3) * sc });
+  }
+}
+function flot(x, y, txt, col) { flots.push({ x, y, txt, col: col || '#ffc43d', t: 0 }); }
+let bulleT = 0;
+function bulle(txt) { const b = $('bulle'); b.textContent = txt; b.classList.remove('off'); bulleT = 1.9; }
+
+// ---------- Mode chasseur ----------
+const posChasseur = () => ({ x: 64 * sc, y: H - 8 * sc, k: sc * .95 });
+
+function spawnChasse(p) {
+  const r = Math.random();
+  const type = r < .28 + .17 * p ? 'cycliste' : r < .93 ? 'sanglier' : 'cadeau';
+  const d = Math.random(), dir = Math.random() < .5 ? 1 : -1;
+  let y = H * .5 + d * H * .3, k = sc * (.6 + d * .6);
+  let v = (70 + 110 * p) * (.8 + Math.random() * .5) * k;
+  if (type === 'cycliste') { v *= 1.5; son('dring'); }
+  if (type === 'cadeau') { y = H * (.2 + Math.random() * .15); k = sc * 1.1; v = (200 + 80 * p) * sc; }
+  ents.push({ type, x: dir > 0 ? -90 * k : W + 90 * k, y, k, vx: v * dir, dir, t: 0, etat: 'ok' });
+  ents.sort((a, b) => (a.type === 'cadeau' ? -1 : a.y) - (b.type === 'cadeau' ? -1 : b.y));
+}
+
+function touche(e, x, y) {
+  const k = e.k;
+  if (e.type === 'sanglier') return Math.abs(x - (e.x + 6 * k * e.dir)) < 50 * k && Math.abs(y - (e.y - 30 * k)) < 34 * k;
+  if (e.type === 'cycliste') return Math.abs(x - e.x) < 54 * k && Math.abs(y - (e.y - 58 * k)) < 60 * k;
+  return Math.hypot(x - e.x, y - e.y) < 34 * k;
+}
+
+function tirChasse(x, y) {
+  const h = posChasseur();
+  const gx = h.x + 6 * h.k, gy = h.y - 64 * h.k;
+  visee = Math.max(-1.5, Math.min(.6, Math.atan2(y - gy, Math.max(10, x - gx))));
+  tirs.push({ x0: gx + Math.cos(visee) * 46 * h.k, y0: gy + Math.sin(visee) * 46 * h.k, x, y, t: 0 });
+  son('tir');
+  for (let i = ents.length - 1; i >= 0; i--) {
+    const e = ents[i];
+    if (e.etat !== 'ok' || !touche(e, x, y)) continue;
+    if (e.type === 'sanglier') {
+      e.etat = 'touche'; e.vx *= 3; score += 10; flot(x, y - 20 * sc, '+10'); son('ok');
+      eclats(x, y, 10, '#fff');
+      if (Math.random() < .3) bulle(hasard(T.sanglierTouche));
+    } else if (e.type === 'cadeau') {
+      e.fini = true; score += 30; flot(x, y - 20 * sc, '+30'); son('cadeau');
+      eclats(x, y, 18, '#ffc43d'); eclats(x, y, 10, '#d7263d'); bulle(hasard(T.cadeauAttrape));
+    } else {
+      e.etat = 'touche'; vies--; secousse = .4; son('aie');
+      eclats(x, y, 14, '#fff'); flot(x, y - 30 * sc, 'NON !', '#ff5a6e');
+      bulle(hasard(T.cyclisteTouchee));
+      if (vies <= 0) finDelai = 1.1;
+    }
+    return;
+  }
+}
+
+function majChasse(dt, p) {
+  if (intro <= 0) {
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = (1.15 - .6 * p) * (.7 + Math.random() * .6); spawnChasse(p); }
+  }
+  for (const e of ents) { e.t += dt; e.x += e.vx * dt; }
+  ents = ents.filter(e => !e.fini && e.x > -220 * sc && e.x < W + 220 * sc);
+  for (const s of tirs) s.t += dt;
+  tirs = tirs.filter(s => s.t < .45);
+}
+
+function dessineChasse() {
+  c.drawImage(fond, 0, 0, W, H);
+  for (const e of ents) {
+    if (e.type === 'cadeau') {
+      cadeau(c, e.x, e.y + Math.sin(e.t * 4) * 10 * sc, e.k, e.t);
+      c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 2; c.beginPath();
+      c.moveTo(e.x, e.y - 14 * e.k); c.lineTo(e.x, e.y - 50 * e.k); c.stroke();
+      c.fillStyle = '#ff5a6e'; c.beginPath(); c.arc(e.x, e.y - 60 * e.k, 12 * e.k, 0, 7); c.fill();
+      continue;
+    }
+    c.fillStyle = 'rgba(60,90,140,.22)'; c.beginPath(); c.ellipse(e.x, e.y, 42 * e.k, 7 * e.k, 0, 0, 7); c.fill();
+    if (e.type === 'sanglier') sanglier(c, e.x, e.y, e.k, e.t, { flip: e.dir < 0, sansBonnet: e.etat === 'touche', fuite: e.etat === 'touche' });
+    else cycliste(c, e.x, e.y, e.k, e.t, { flip: e.dir < 0, neige: e.etat === 'touche', tremble: e.etat === 'touche' });
+  }
+  for (const s of tirs) {
+    if (s.t < .12) {
+      const q = s.t / .12;
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x0 + (s.x - s.x0) * q, s.y0 + (s.y - s.y0) * q - Math.sin(q * Math.PI) * 30 * sc, 7 * sc, 0, 7); c.fill();
+    } else {
+      const q = (s.t - .12) / .33;
+      c.strokeStyle = `rgba(255,255,255,${1 - q})`; c.lineWidth = 3;
+      c.beginPath(); c.arc(s.x, s.y, (10 + q * 26) * sc, 0, 7); c.stroke();
+    }
+  }
+  const h = posChasseur();
+  chasseur(c, h.x, h.y, h.k, ecoule, { vise: visee });
+}
+
+// ---------- Mode cycliste ----------
+const sol = () => H * .74;
+const xVelo = () => Math.max(70 * sc, W * .24);
+
+function sauter() {
+  if (velo.sauts < 2) { velo.vy = -620 * sc * (velo.sauts ? .85 : 1); velo.sauts++; son('saut'); }
+}
+
+function spawnVelo(p) {
+  const r = Math.random();
+  if (r < .22) {
+    ents.push({ type: 'cadeau', x: W + 30 * sc, y: sol() - (60 + Math.random() * 120) * sc, t: 0 });
+  } else {
+    const haut = ecoule > 6 && Math.random() < .38;
+    ents.push({ type: 'boule', haut, y: haut ? sol() - 178 * sc : sol() - 14 * sc, x: W + 14 * sc, alerte: .85 - .3 * p, v: (180 + 120 * p) * sc, t: 0 });
+  }
+}
+
+function majVelo(dt, p) {
+  const vit = (230 + 170 * p) * sc;
+  defil += vit * dt;
+  if (intro <= 0 && etat === 'jeu') dist += vit * dt;
+  velo.vy += 1500 * sc * dt; velo.y += velo.vy * dt;
+  if (velo.y >= 0) { velo.y = 0; velo.vy = 0; velo.sauts = 0; }
+  velo.inv -= dt;
+  if (intro <= 0) {
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = (1.45 - .7 * p) * (.75 + Math.random() * .5); spawnVelo(p); }
+  }
+  const bx = xVelo(), bas = sol() + velo.y, k = sc;
+  for (const e of ents) {
+    e.t += dt;
+    if (e.type === 'boule') {
+      if (e.alerte > 0) { e.alerte -= dt; continue; }
+      e.x -= (vit + e.v) * dt;
+      if (velo.inv <= 0 && !e.fini) {
+        const cx = Math.max(bx - 50 * k, Math.min(e.x, bx + 46 * k)), cy = Math.max(bas - 112 * k, Math.min(e.y, bas));
+        if (Math.hypot(e.x - cx, e.y - cy) < 11 * sc) {
+          e.fini = true; vies--; velo.inv = 1.3; secousse = .35; son('aie');
+          eclats(e.x, e.y, 16, '#fff'); bulle(hasard(T.veloTouchee));
+          if (vies <= 0) finDelai = 1.1;
+        }
+      }
+    } else {
+      e.x -= vit * dt;
+      if (!e.fini && Math.abs(e.x - bx) < 40 * k && e.y > bas - 120 * k && e.y < bas + 10 * k) {
+        e.fini = true; bonus += 15; flot(e.x, e.y - 20 * sc, '+15'); son('cadeau'); eclats(e.x, e.y, 14, '#ffc43d');
+        if (Math.random() < .4) bulle(hasard(T.cadeauAttrape));
+      }
+    }
+  }
+  ents = ents.filter(e => !e.fini && e.x > -60 * sc);
+  score = Math.floor(dist / (40 * sc)) + bonus;
+}
+
+function dessineVelo() {
+  ciel(c);
+  const S = sol();
+  c.fillStyle = '#c9d8f0'; c.beginPath(); c.moveTo(0, H);
+  for (let x = 0; x <= W; x += 10) c.lineTo(x, H * .5 + Math.sin((x + defil * .08) / 110) * 22 * sc + Math.sin((x + defil * .08) / 47) * 8 * sc);
+  c.lineTo(W, H); c.fill();
+  c.fillStyle = '#e4edfb'; c.fillRect(0, H * .58, W, H);
+  const pas = 70 * sc, dec = (defil * .45) % pas, i0 = Math.floor(defil * .45 / pas);
+  for (let i = -1; i < W / pas + 2; i++) {
+    const n = i0 + i, h = (60 + ((n * 7919) % 50)) * sc;
+    sapin(c, i * pas - dec + ((n * 31) % 20) * sc, H * .62, h);
+  }
+  c.fillStyle = '#5b6274'; c.fillRect(0, S - 6 * sc, W, 46 * sc);
+  c.fillStyle = '#f4f8ff';
+  const pd = 60 * sc, dd = defil % pd;
+  for (let x = -dd; x < W; x += pd) c.fillRect(x, S + 16 * sc, 30 * sc, 4 * sc);
+  c.fillStyle = '#eef4ff'; c.fillRect(0, S + 40 * sc, W, H);
+  // le chasseur caché dans son buisson
+  const alerte = ents.some(e => e.type === 'boule' && e.alerte > 0);
+  const hx = W - 34 * sc;
+  chasseur(c, hx, S + (alerte ? 4 : 50) * sc, sc * .85, ecoule, { flip: true, vise: -.1 });
+  c.fillStyle = '#1f6b4a';
+  for (const [dx, r] of [[-30, 26], [0, 32], [28, 26]]) { c.beginPath(); c.arc(hx + dx * sc, S + 34 * sc, r * sc, Math.PI, 0); c.fill(); }
+  c.fillStyle = '#eef4ff'; c.beginPath(); c.ellipse(hx, S + 6 * sc, 30 * sc, 6 * sc, 0, 0, 7); c.fill();
+  for (const e of ents) {
+    if (e.type === 'cadeau') { cadeau(c, e.x, e.y + Math.sin(e.t * 5) * 4 * sc, sc, e.t); continue; }
+    if (e.alerte > 0) {
+      const pul = 1 + Math.sin(e.t * 20) * .15, mx = W - 92 * sc, r = 16 * sc * pul;
+      c.strokeStyle = '#ff3b4e'; c.lineWidth = 3;
+      c.beginPath(); c.arc(mx, e.y, r, 0, 7); c.moveTo(mx - r - 6, e.y); c.lineTo(mx + r + 6, e.y); c.moveTo(mx, e.y - r - 6); c.lineTo(mx, e.y + r + 6); c.stroke();
+      c.fillStyle = '#ff3b4e'; c.font = `400 ${22 * sc}px 'Lilita One',sans-serif`; c.textAlign = 'center';
+      c.fillText(e.haut ? 'en haut !' : 'saute !', mx - 10 * sc, e.y - r - 10 * sc);
+    } else {
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(e.x, e.y - 3 * sc, 30 * sc, 6 * sc);
+      c.fillStyle = '#fff'; c.strokeStyle = '#9fb3d6'; c.lineWidth = 2;
+      c.beginPath(); c.arc(e.x, e.y, 11 * sc, 0, 7); c.fill(); c.stroke();
+    }
+  }
+  const bx = xVelo();
+  c.fillStyle = 'rgba(40,50,70,.3)'; c.beginPath(); c.ellipse(bx, S + 2, 46 * sc * Math.max(.4, 1 + velo.y / (300 * sc)), 6 * sc, 0, 0, 7); c.fill();
+  if (!(velo.inv > 0 && Math.floor(velo.inv * 12) % 2)) cycliste(c, bx, S + velo.y, sc, ecoule * (1 + ecoule / 60), { neige: velo.inv > 0 });
+}
+
+// ---------- Déroulé d'une partie ----------
+function demarrer(m) {
+  mode = m; etat = 'jeu';
+  score = 0; vies = 3; temps = DUREE; ecoule = 0; intro = 1.6; finDelai = -1;
+  ents = []; tirs = []; parts = []; flots = []; spawnT = .3; visee = -.2;
+  velo = { y: 0, vy: 0, sauts: 0, inv: 0 }; dist = 0; bonus = 0; defil = 0;
+  $('menu').classList.add('cache'); $('fin').classList.add('cache'); $('hud').classList.remove('cache');
+  son('ok');
+}
+
+function terminer() {
+  etat = 'fin'; $('hud').classList.add('cache');
+  const gagne = vies > 0;
+  const f = mode === 'chasseur' ? (gagne ? (score >= 50 ? T.fins.chasseurGagne : T.fins.chasseurBredouille) : T.fins.chasseurPerdu) : (gagne ? T.fins.cyclisteGagne : T.fins.cyclistePerdue);
+  const ancien = records[mode] || 0, nouveau = score > ancien;
+  if (nouveau) { records[mode] = score; try { localStorage.setItem('chasseVelo.records', JSON.stringify(records)); } catch (e) { } }
+  $('finTitre').textContent = f.titre;
+  $('finScore').textContent = score + ' pts';
+  $('finRecord').textContent = nouveau ? 'Nouveau record !' : 'Record : ' + ancien + ' pts';
+  $('finTexte').textContent = f.texte;
+  $('voeux').textContent = T.voeux;
+  $('fin').classList.remove('cache');
+  son(gagne ? 'fin' : 'aie');
+}
+
+function menu() {
+  etat = 'menu'; mode = null; ents = []; parts = []; flots = [];
+  $('fin').classList.add('cache'); $('hud').classList.add('cache'); $('menu').classList.remove('cache');
+  $('recordC').textContent = records.chasseur ? 'Record : ' + records.chasseur + ' pts' : 'Pas encore de record';
+  $('recordV').textContent = records.cycliste ? 'Record : ' + records.cycliste + ' pts' : 'Pas encore de record';
+}
+
+// ---------- Boucle ----------
+let avant = 0;
+function boucle(ts) {
+  const dt = Math.min(.05, (ts - avant) / 1000 || 0); avant = ts;
+  c.save();
+  if (secousse > 0) { secousse -= dt; c.translate((Math.random() - .5) * 14 * sc, (Math.random() - .5) * 10 * sc); }
+  if (etat === 'jeu' || etat === 'fin') {
+    if (etat === 'jeu') {
+      ecoule += dt;
+      if (intro > 0) intro -= dt; else if (finDelai < 0) { temps -= dt; if (temps <= 0) { temps = 0; terminer(); } }
+      if (finDelai > 0) { finDelai -= dt; if (finDelai <= 0) terminer(); }
+    }
+    const p = Math.min(1, (DUREE - temps) / DUREE);
+    if (mode === 'chasseur') { if (etat === 'jeu') majChasse(dt, p); dessineChasse(); }
+    else { if (etat === 'jeu') majVelo(dt, p); dessineVelo(); }
+  } else {
+    c.drawImage(fond, 0, 0, W, H);
+  }
+  for (const q of parts) { q.t += dt; q.vy += 400 * sc * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
+  parts = parts.filter(q => q.t < q.d);
+  for (const q of parts) { c.globalAlpha = 1 - q.t / q.d; c.fillStyle = q.col; c.beginPath(); c.arc(q.x, q.y, q.r, 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  c.textAlign = 'center';
+  for (const f of flots) {
+    f.t += dt; c.globalAlpha = Math.max(0, 1 - f.t / .9);
+    c.font = `400 ${28 * sc}px 'Lilita One',sans-serif`; c.fillStyle = f.col; c.strokeStyle = '#16223a'; c.lineWidth = 4;
+    c.strokeText(f.txt, f.x, f.y - f.t * 50 * sc); c.fillText(f.txt, f.x, f.y - f.t * 50 * sc);
+  }
+  c.globalAlpha = 1;
+  flots = flots.filter(f => f.t < .9);
+  flocon(dt);
+  if (etat === 'jeu' && intro > 0) {
+    c.fillStyle = 'rgba(8,18,38,.45)'; c.fillRect(0, H * .38, W, H * .2);
+    c.fillStyle = '#fff'; c.font = `400 ${Math.min(34, 28 * sc)}px 'Lilita One',sans-serif`;
+    const txt = mode === 'chasseur' ? T.introChasseur : T.introCycliste;
+    const mots = txt.split(' '); let ligne = '', lignes = [];
+    for (const m of mots) { const t2 = ligne ? ligne + ' ' + m : m; if (c.measureText(t2).width > W - 40 && ligne) { lignes.push(ligne); ligne = m; } else ligne = t2; }
+    lignes.push(ligne);
+    lignes.forEach((l, i) => c.fillText(l, W / 2, H * .48 + (i - (lignes.length - 1) / 2) * 38));
+  }
+  c.restore();
+  if (etat === 'jeu') {
+    $('coeurs').textContent = '♥'.repeat(Math.max(0, vies)) + '♡'.repeat(3 - Math.max(0, vies));
+    const s = Math.ceil(temps); $('chrono').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    $('score').textContent = score + ' pts';
+  }
+  if (bulleT > 0) { bulleT -= dt; if (bulleT <= 0) $('bulle').classList.add('off'); }
+  requestAnimationFrame(boucle);
+}
+
+// ---------- Commandes ----------
+cv.addEventListener('pointerdown', e => {
+  if (etat !== 'jeu' || finDelai > 0) return;
+  e.preventDefault();
+  if (mode === 'chasseur') { if (intro <= 0) tirChasse(e.clientX, e.clientY); }
+  else sauter();
+});
+addEventListener('keydown', e => {
+  if (etat === 'jeu' && mode === 'cycliste' && (e.code === 'Space' || e.code === 'ArrowUp')) { e.preventDefault(); sauter(); }
+});
+$('choixChasseur').addEventListener('click', () => demarrer('chasseur'));
+$('choixCycliste').addEventListener('click', () => demarrer('cycliste'));
+$('rejouer').addEventListener('click', () => demarrer(mode));
+$('changer').addEventListener('click', menu);
+$('son').addEventListener('click', () => { muet = !muet; $('son').textContent = muet ? 'MUET' : 'SON'; if (!muet) son('ok'); });
+addEventListener('resize', taille);
+
+// ---------- Textes et portraits du menu ----------
+document.title = T.titre;
+$('titre').textContent = T.titre; $('sousTitre').textContent = T.sousTitre;
+$('nomC').textContent = T.nomChasseur; $('nomV').textContent = T.nomCycliste;
+$('regleC').textContent = T.regleChasseur; $('regleV').textContent = T.regleCycliste;
+function portraits() {
+  const a = $('pc').getContext('2d'); a.clearRect(0, 0, 236, 236); chasseur(a, 104, 222, 1.75, 0, { vise: -.35 });
+  const b = $('pv').getContext('2d'); b.clearRect(0, 0, 236, 236); cycliste(b, 112, 214, 1.6, .3);
+}
+
+taille(); portraits(); menu();
+requestAnimationFrame(boucle);
+}
+</script>
+</body>
+</html>
