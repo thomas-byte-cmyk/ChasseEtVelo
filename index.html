@@ -666,7 +666,7 @@ function majVelo(dt, p) {
   isa.inv -= dt; hintT += dt;
   if (intro <= 0) {
     spawnT -= dt;
-    if (spawnT <= 0) { spawnT = Math.max(.55, 1.05 - .4 * p) * (.8 + Math.random() * .4); spawnVelo(p); }
+    if (spawnT <= 0) { spawnT = Math.max(.6, 1.25 - .55 * p) * (.8 + Math.random() * .4); spawnVelo(p); }
   }
   for (const o of ents) {
     o.t += dt;
