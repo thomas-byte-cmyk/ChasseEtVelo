@@ -8,4 +8,4 @@ Ouvrir `index.html` dans un navigateur. Tout le jeu tient dans ce seul fichier, 
 
 ## Changer les textes
 
-Les prénoms, les blagues, les messages de fin et les vœux sont regroupés dans l'objet `T`, en haut du script de `index.html` (bloc « TEXTES PROVISOIRES »). Il n'y a rien d'autre à modifier.
+Les prénoms (constantes `PAPA`, `ELLE`, `PAPY`, `DE_LA_PART`), les noms de niveaux, les blagues, les messages de fin et les vœux sont regroupés dans l'objet `T`, en haut du script de `index.html` (bloc « TEXTES PROVISOIRES »). Il n'y a rien d'autre à modifier.
