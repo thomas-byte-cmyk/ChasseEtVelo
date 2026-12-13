@@ -643,7 +643,7 @@ function spawnVelo(p) {
   if (type === 'tronc' && ecoule < 6) type = 'boule';
   if (type === 'tir') {
     const cote = voie === 0 ? (Math.random() < .5 ? -1 : 1) : voie;
-    ents.push({ type, x: voie, cote, alerte: Math.max(.65, 1.05 - .35 * p), t: 0 });
+    ents.push({ type, x: voie, cote, alerte: Math.max(.95, 1.35 - .35 * p), t: 0 });
     return;
   }
   const h = { boule: .62, bonhomme: 9, sanglier: .55, tronc: .35, cadeau: 0 }[type];
@@ -658,7 +658,7 @@ function toucheVelo() {
 }
 
 function majVelo(dt, p) {
-  const v = 13 + 9 * p;
+  const v = 9 + 6 * p;
   dist += v * dt * (intro > 0 ? .5 : 1);
   isa.x += (isa.voie - isa.x) * Math.min(1, dt * 12);
   isa.vy -= 16 * dt; isa.y += isa.vy * dt;
@@ -666,7 +666,7 @@ function majVelo(dt, p) {
   isa.inv -= dt; hintT += dt;
   if (intro <= 0) {
     spawnT -= dt;
-    if (spawnT <= 0) { spawnT = Math.max(.6, 1.25 - .55 * p) * (.8 + Math.random() * .4); spawnVelo(p); }
+    if (spawnT <= 0) { spawnT = Math.max(.85, 1.55 - .6 * p) * (.8 + Math.random() * .4); spawnVelo(p); }
   }
   for (const o of ents) {
     o.t += dt;
