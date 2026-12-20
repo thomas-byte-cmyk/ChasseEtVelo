@@ -41,7 +41,7 @@ h2{font-size:clamp(30px,8vw,44px);text-shadow:0 3px 0 var(--rouge)}
 #son{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:0;background:rgba(244,248,255,.18);color:#fff;font:800 13px Nunito,sans-serif;cursor:pointer}
 #bulle{position:fixed;left:50%;top:calc(58px + env(safe-area-inset-top));transform:translateX(-50%);max-width:min(92vw,460px);background:#fff;color:#16223a;font-weight:800;font-size:18px;line-height:1.25;padding:10px 16px;border-radius:18px;box-shadow:0 5px 0 var(--rouge);text-align:center;pointer-events:none;transition:opacity .25s}
 #bulle.off{opacity:0}
-body.velo #bulle{top:calc(84px + env(safe-area-inset-top))}
+body.velo #bulle{top:calc(94px + env(safe-area-inset-top))}
 @media (prefers-reduced-motion:reduce){.perso,.btn{transition:none}}
 </style>
 </head>
@@ -95,7 +95,7 @@ const T = {
   nomChasseur: PAPA,
   nomCycliste: ELLE,
   regleChasseur: "Remplir le tableau de chasse sans abîmer un seul cycliste. Facile… en théorie.",
-  regleCycliste: "Aller au boulot à vélo, de Salives à Valduc, sans finir dans le tableau de chasse.",
+  regleCycliste: "Aller au boulot à vélo : 5,8 km de Salives à Valduc, sans finir dans le tableau de chasse.",
   niveauChasseur: "Les bois de Salives",
   niveauCycliste: "Salives → Valduc",
   // le trajet vélo d'Isa pour aller au travail (barre de progression et panneaux)
@@ -104,6 +104,16 @@ const T = {
   debutVelo: "« 7 h 30, départ de Salives. Je pointe à Valduc à l'heure, battue ou pas battue. »",
   panneauBattue: "« Chasse en cours »… Lionel, tu aurais pu prévenir, je passe ici TOUS les matins ! »",
   panneauValduc: "« Valduc en vue ! Plus qu'à trouver mon badge sous trois couches de polaire. »",
+  // moments du vrai trajet (relevé Geovelo : 5,8 km, 19 min, descente puis côte puis plateau)
+  momentsVelo: [
+    [0.2, "« La descente en sortant de Salives : je profite, ça ne va pas durer. »"],
+    [0.6, "« Et voilà la côte. 50 mètres de grimpette avant le café. »"],
+    [1.5, "« Le plus dur est fait ! Lionel, tu peux viser ailleurs, je souffle. »"],
+    [3.1, "« Le plateau, tout plat. Il ne reste que les sangliers et le président. »"],
+    [4.6, "« 500 mètres d'altitude, le toit du trajet. Vue imprenable sur… la battue. »"]
+  ],
+  kmTrajet: 5.8,     // distance réelle du trajet (Geovelo)
+  minutesTrajet: 19, // durée réelle à vélo (Geovelo)
   debutChasse: "« En tant que président, je déclare la battue ouverte. Les cyclistes, merci de rester sur la route. »",
   petitThomas: "« Thomas, chut ! … Bon, d'accord, on rentre prendre un chocolat chaud. »",
   petitThomasTouche: ["Pas le petit Thomas ! Il voulait juste un chocolat chaud.", "Le petit Thomas file se plaindre à sa maman."],
@@ -177,7 +187,9 @@ const T = {
       "Nouveau record sur le segment « Sous-bois dangereux » !",
       "Arrivée à Valduc à l'heure ! Badge, café, et zéro plomb dans le cuissard.",
       "Pointage pile à l'heure. Les collègues venus en voiture n'ont rien vu de la battue.",
-      "Salives–Valduc bouclé. Ce soir, retour par le même chemin : Lionel aura peut-être retrouvé ses lunettes."
+      "Salives–Valduc bouclé. Ce soir, retour par le même chemin : Lionel aura peut-être retrouvé ses lunettes.",
+      "5,8 km en 45 secondes au lieu de 19 minutes. Strava soupçonne une fraude.",
+      "Côte avalée, plateau traversé, battue évitée : la routine du matin."
     ] },
     cyclistePerdue: { titre: "Abandon !", textes: [
       "Touchée ! Heureusement, c'était de la neige.",
@@ -193,7 +205,18 @@ PS : Papa, je n'aimais pas trop la chasse quand tu m'y emmenais petit. Mais cell
 };
 const DUREE = 45; // secondes par partie
 // sur l'écran de fin du mode vélo quand Isa n'arrive pas jusqu'à Valduc
-const arretTrajet = pct => `Arrêt forcé à ${pct} % du trajet. ${ELLE} finit à pied jusqu'à ${T.arriveeVelo}.`;
+const kmTexte = km => km.toFixed(1).replace('.', ',');
+const arretTrajet = km => `Arrêt forcé au km ${kmTexte(km)} sur ${kmTexte(T.kmTrajet)}. ${ELLE} finit à pied jusqu'à ${T.arriveeVelo}.`;
+// profil du trajet relevé sur Geovelo : [km, altitude en m]
+const PROFIL = [[0, 430], [0.5, 400], [1.0, 428], [1.5, 454], [2.0, 471], [2.4, 479], [3.1, 486], [3.9, 486], [4.3, 492], [4.7, 500], [5.2, 499], [5.6, 483], [5.8, 484]];
+function altitude(km) {
+  for (let i = 1; i < PROFIL.length; i++) {
+    const [k1, a1] = PROFIL[i];
+    if (km <= k1) { const [k0, a0] = PROFIL[i - 1]; return a0 + (a1 - a0) * (km - k0) / (k1 - k0); }
+  }
+  return PROFIL[PROFIL.length - 1][1];
+}
+const pente = km => (altitude(Math.min(T.kmTrajet, km + .1)) - altitude(Math.max(0, km - .1))) / .2; // m par km
 
 // ---------- Mise en place ----------
 const $ = id => document.getElementById(id);
@@ -671,7 +694,7 @@ function dessineChasse() {
 // ---------- Mode cycliste : course vue de derrière, 3 voies ----------
 const CAM = 2.5;
 let U = 100, hY = 300, G = 400, fondVelo = null, glisse = null, hintT = 0;
-let isa = { voie: 0, x: 0, y: 0, vy: 0, inv: 0 }, metres = 0, pann = {};
+let isa = { voie: 0, x: 0, y: 0, vy: 0, inv: 0 }, metres = 0, pann = {}, incl = 0, moment = 0;
 function geomVelo() { U = Math.min(W * .25, H * .15); hY = H * .40; G = H * .86 - hY; }
 function proj(x, y, z) { const k = CAM / (z + CAM); return { x: W / 2 + x * U * k, y: hY + (G - y * U) * k, k, s: U * k }; }
 
@@ -768,7 +791,10 @@ function toucheVelo() {
 }
 
 function majVelo(dt, p) {
-  const v = 9 + 6 * p;
+  const km = T.kmTrajet * p, pt = pente(km);
+  const v = (9 + 6 * p) * Math.max(.7, Math.min(1.3, 1 - pt / 54 * .3));
+  incl += (Math.max(-1, Math.min(1, pt / 54)) - incl) * Math.min(1, dt * 2);
+  if (intro <= 0 && bulleT <= .3 && moment < T.momentsVelo.length && km >= T.momentsVelo[moment][0]) { bulle(T.momentsVelo[moment][1]); moment++; }
   dist += v * dt * (intro > 0 ? .5 : 1);
   if (intro <= 0) metres += v * dt;
   isa.x += (isa.voie - isa.x) * Math.min(1, dt * 12);
@@ -776,6 +802,7 @@ function majVelo(dt, p) {
   if (isa.y <= 0) { isa.y = 0; isa.vy = 0; }
   isa.inv -= dt; hintT += dt;
   if (intro <= 0) {
+    if (!pann.cote && temps < 42.5) { pann.cote = true; panneau('cote', -1, 48); }
     if (!pann.battue && temps < 33) { pann.battue = true; panneau('battue', 1, 48); }
     if (!pann.dir && temps < 21) { pann.dir = true; panneau('direction', -1, 48); }
     if (!pann.entree && temps < 3.4) { pann.entree = true; panneau('entree', 1, 48); }
@@ -826,6 +853,12 @@ function dessinePanneau(o, x, y, s) {
     c.beginPath(); c.roundRect(cx - w / 2, cy - hh / 2, w, hh, .04 * s); c.fill(); c.stroke();
     txt((sorte === 'sortie' ? T.departVelo : T.arriveeVelo).toUpperCase(), cx, cy + .01 * s, Math.max(6, .19 * s), '#16223a');
     if (sorte === 'sortie') { c.strokeStyle = '#d7263d'; c.lineWidth = Math.max(1.5, .045 * s); c.beginPath(); c.moveTo(cx - w * .45, cy + hh * .4); c.lineTo(cx + w * .45, cy - hh * .4); c.stroke(); }
+  } else if (sorte === 'cote') {
+    // panneau triangle « côte »
+    const r0 = .42 * s, cx = x, cy = y - h;
+    c.fillStyle = '#fff'; c.strokeStyle = '#d7263d'; c.lineWidth = Math.max(2, .07 * s); c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(cx, cy - r0); c.lineTo(cx + r0 * .95, cy + r0 * .6); c.lineTo(cx - r0 * .95, cy + r0 * .6); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#16223a'; c.beginPath(); c.moveTo(cx - r0 * .5, cy + r0 * .38); c.lineTo(cx + r0 * .5, cy + r0 * .38); c.lineTo(cx + r0 * .5, cy - r0 * .02); c.closePath(); c.fill();
   } else if (sorte === 'battue') {
     const w = .8 * s, hh = .5 * s, cx = x, cy = y - h;
     c.fillStyle = '#f07a1a'; c.strokeStyle = '#16223a'; c.lineWidth = Math.max(1, .03 * s);
@@ -853,23 +886,33 @@ function dessinePanneau(o, x, y, s) {
 }
 
 function barreTrajet(p) {
-  // barre de progression Salives → Valduc sous le compteur
-  const y = $('hud').getBoundingClientRect().bottom + 12, x0 = W * .24, x1 = W * .76;
-  c.fillStyle = 'rgba(18,35,63,.55)'; c.beginPath(); c.roundRect(x0 - 10, y - 9, x1 - x0 + 20, 18, 9); c.fill();
-  c.strokeStyle = 'rgba(244,248,255,.5)'; c.lineWidth = 4; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
-  c.strokeStyle = '#ffc43d'; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + (x1 - x0) * p, y); c.stroke();
-  c.font = `400 ${14}px 'Lilita One',sans-serif`; c.fillStyle = '#fff'; c.textBaseline = 'middle';
-  c.textAlign = 'right'; c.fillText(T.departVelo, x0 - 14, y);
-  c.textAlign = 'left'; c.fillText(T.arriveeVelo, x1 + 14, y);
+  // mini profil du trajet Salives → Valduc, avec Isa qui avance dessus
+  const y = $('hud').getBoundingClientRect().bottom + 6, hb = 26, x0 = 84, x1 = W - 84;
+  const px = km => x0 + (x1 - x0) * km / T.kmTrajet, py = a => y + hb - 4 - (a - 395) / 110 * (hb - 8);
+  c.fillStyle = 'rgba(18,35,63,.55)'; c.beginPath(); c.roundRect(8, y - 2, W - 16, hb + 4, 10); c.fill();
+  const courbe = jusqua => { c.beginPath(); for (let k = 0; k <= jusqua + 1e-6; k += .05) { const X = px(k), Y = py(altitude(k)); k ? c.lineTo(X, Y) : c.moveTo(X, Y); } };
+  c.lineWidth = 3; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(244,248,255,.5)'; courbe(T.kmTrajet); c.stroke();
+  const km = T.kmTrajet * p;
+  c.strokeStyle = '#ffc43d'; courbe(km); c.stroke();
+  c.font = `400 14px 'Lilita One',sans-serif`; c.fillStyle = '#fff'; c.textBaseline = 'middle';
+  c.textAlign = 'right'; c.fillText(T.departVelo, x0 - 14, y + hb / 2 - 5);
+  c.textAlign = 'left'; c.fillText(T.arriveeVelo, x1 + 14, y + hb / 2 - 5);
+  c.font = `400 12px 'Lilita One',sans-serif`; c.fillStyle = '#ffc43d';
+  c.textAlign = 'right'; c.fillText(kmTexte(km) + ' km', x0 - 14, y + hb / 2 + 9);
+  c.textAlign = 'left'; c.fillText(kmTexte(T.kmTrajet) + ' km', x1 + 14, y + hb / 2 + 9);
   c.textBaseline = 'alphabetic';
-  const bx = x0 + (x1 - x0) * p;
   c.fillStyle = '#c8f03c'; c.strokeStyle = '#16223a'; c.lineWidth = 2;
-  c.beginPath(); c.arc(bx, y, 7, 0, 7); c.fill(); c.stroke();
+  c.beginPath(); c.arc(px(km), py(altitude(km)), 6, 0, 7); c.fill(); c.stroke();
 }
 
 function dessineVelo() {
-  c.drawImage(fondVelo, 0, 0, W, H);
+  // la route monte ou descend selon le vrai profil : on bouge l'horizon
+  const dec = incl * H * .06;
+  hY = H * .40 + dec; G = H * .86 - hY;
+  c.fillStyle = '#eef0f2'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#7f93ad'; c.fillRect(0, 0, W, Math.max(0, dec) + 1);
+  c.drawImage(fondVelo, 0, dec, W, H);
   // route
   const seg = 1.6, base = dist % (2 * seg);
   for (let i = 34; i >= -1; i--) {
@@ -971,7 +1014,7 @@ function demarrer(m) {
   score = 0; vies = 3; temps = DUREE; ecoule = 0; intro = 2.2; hintT = 0; finDelai = -1;
   ents = []; tirs = []; parts = []; flots = []; spawnT = .3; rates = 0; parle = 8; papyT = 0; papyTir = 0; papyVu = false; thomasVu = false;
   thomasA = 34 - Math.random() * 12; papyA = 22 - Math.random() * 8; visee = -.2;
-  isa = { voie: 0, x: 0, y: 0, vy: 0, inv: 0 }; dist = 0; metres = 0; bonus = 0; defil = 0; pann = {};
+  isa = { voie: 0, x: 0, y: 0, vy: 0, inv: 0 }; dist = 0; metres = 0; bonus = 0; defil = 0; pann = {}; incl = 0; moment = 0;
   document.body.classList.toggle('velo', m === 'cycliste');
   if (m === 'cycliste') panneau('sortie', 1, 30);
   $('menu').classList.add('cache'); $('fin').classList.add('cache'); $('hud').classList.remove('cache');
@@ -987,7 +1030,7 @@ function terminer() {
   $('finTitre').textContent = f.titre;
   $('finScore').textContent = score + ' pts';
   $('finRecord').textContent = (nouveau ? 'Nouveau record !' : 'Record : ' + ancien + ' pts');
-  $('finTexte').textContent = hasard(f.textes) + (mode === 'cycliste' && !gagne ? ' ' + arretTrajet(Math.round(100 * (DUREE - temps) / DUREE)) : '');
+  $('finTexte').textContent = hasard(f.textes) + (mode === 'cycliste' && !gagne ? ' ' + arretTrajet(T.kmTrajet * (DUREE - temps) / DUREE) : '');
   $('taquinerie').textContent = hasard(T.taquineries);
   $('voeux').textContent = T.voeux;
   $('fin').classList.remove('cache');
